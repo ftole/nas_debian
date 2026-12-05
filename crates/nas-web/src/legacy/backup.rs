@@ -89,6 +89,8 @@ pub fn backup_row_with_context(
         .and_then(|rest| rest.split('/').next())
         .filter(|unit| !unit.is_empty())
         .unwrap_or("principal");
+    let perm_dest_unit = task.perm_dest_unit();
+    let perm_dest_path = task.perm_task_dir().display().to_string();
 
     let (percent, elapsed, remaining, speed) = if running {
         if let Some(prog) = read_backup_progress(id) {
@@ -186,6 +188,8 @@ pub fn backup_row_with_context(
         "destination": source,
         "dest_path": format!("{}/{}", task.destination_root, id),
         "dest_unit": dest_unit,
+        "perm_dest_unit": perm_dest_unit,
+        "perm_dest_path": perm_dest_path,
         "cron": cron,
         "cron_desc": cron_description(&cron),
         "retention": task.retention,
@@ -300,6 +304,7 @@ mod tests {
             port: None,
             retention: 7,
             destination_root: "/srv/nas/BACKUPS_HISTORICOS".into(),
+            perm_root: None,
             log_dir: "/srv/nas/LOGS_BACKUP".into(),
             credentials_file: None,
             key_file: None,
