@@ -161,6 +161,7 @@ fn clean_stale_freezing_dirs(perm_task_dir: &Path) {
 #[derive(Default)]
 pub(super) struct TaskScriptInfo {
     pub(super) dest_root: String,
+    pub(super) perm_root: String,
     pub(super) source_type: String,
     pub(super) src_ip: Option<String>,
     pub(super) src_share: Option<String>,
@@ -175,6 +176,7 @@ pub(super) fn read_task_info(id: &str) -> TaskScriptInfo {
     let runner_path = Path::new("/usr/local/bin").join(format!("backup_{id}.sh"));
     let mut info = TaskScriptInfo {
         dest_root: "/srv/nas/BACKUPS_HISTORICOS".to_string(),
+        perm_root: "/srv/nas/BACKUPS_PERMANENTES".to_string(),
         source_type: "local".to_string(),
         src_port: 22,
         ..Default::default()
@@ -182,6 +184,7 @@ pub(super) fn read_task_info(id: &str) -> TaskScriptInfo {
     let Ok(task) = crate::tasks::BackupTask::load(&runner_path) else {
         return info;
     };
+    info.perm_root = task.effective_perm_root();
     if task.destination_root.starts_with("/srv/nas") {
         info.dest_root = task.destination_root;
     }
@@ -249,10 +252,7 @@ pub fn freeze_backup_task(
         )));
     };
 
-    let perm_root = task_info
-        .dest_root
-        .replace("BACKUPS_HISTORICOS", "BACKUPS_PERMANENTES");
-    let perm_task_dir = PathBuf::from(&perm_root).join(id);
+    let perm_task_dir = PathBuf::from(&task_info.perm_root).join(id);
     std::fs::create_dir_all(&perm_task_dir).map_err(|e| NasError::Denied(e.to_string()))?;
     let _ = runner
         .run(&CommandSpec::new("chown").args(["root:grp_samba", &perm_task_dir.to_string_lossy()]));
@@ -321,11 +321,53 @@ pub fn freeze_backup_task(
             Ok(())
         } else {
             let _ = std::fs::remove_dir_all(&stage_path);
-            Err(if cp_res.stderr.is_empty() {
-                reflink_res.stderr
+            let _ = std::fs::create_dir_all(&stage_path);
+            let mut prev_fulls: Vec<PathBuf> = std::fs::read_dir(&perm_task_dir)
+                .ok()
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| {
+                            p.is_dir()
+                                && p.file_name()
+                                    .and_then(|n| n.to_str())
+                                    .is_some_and(|n| n.starts_with("FULL_"))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            prev_fulls.sort();
+            let src_slash = format!("{latest_s}/");
+            let dst_slash = format!("{stage_s}/");
+            let mut args = vec![
+                "-aAXH".to_string(),
+                "--numeric-ids".to_string(),
+                "--safe-links".to_string(),
+            ];
+            if let Some(prev) = prev_fulls.pop() {
+                args.push(format!("--link-dest={}", prev.to_string_lossy()));
+            }
+            args.push("--".to_string());
+            args.push(src_slash);
+            args.push(dst_slash);
+            let rsync_res = runner.run(
+                &CommandSpec::new("rsync")
+                    .args(args)
+                    .timeout(Duration::from_secs(900)),
+            )?;
+            if rsync_res.is_success() {
+                Ok(())
             } else {
-                cp_res.stderr
-            })
+                let _ = std::fs::remove_dir_all(&stage_path);
+                Err(if !rsync_res.stderr.is_empty() {
+                    rsync_res.stderr
+                } else if !cp_res.stderr.is_empty() {
+                    cp_res.stderr
+                } else {
+                    reflink_res.stderr
+                })
+            }
         }
     };
 
