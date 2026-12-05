@@ -186,6 +186,18 @@ async function testBackupConnection() {
   }
 }
 
+function toggleBackupPermanentDest() {
+  const checked = document.getElementById('bkp-auto-permanent')?.checked === true;
+  const field = document.getElementById('field-bkp-perm-dest-unit');
+  if (field) field.style.display = checked ? 'block' : 'none';
+}
+
+function toggleEditBackupPermanentDest() {
+  const checked = document.getElementById('edit-bkp-auto-permanent')?.checked === true;
+  const field = document.getElementById('field-edit-bkp-perm-dest-unit');
+  if (field) field.style.display = checked ? 'block' : 'none';
+}
+
 function toggleBackupFields() {
   const proto = document.getElementById('bkp-proto').value;
   const shareFld = document.getElementById('field-bkp-share');
@@ -213,6 +225,7 @@ async function submitNewBackup(event) {
   const retention = parseInt(document.getElementById('bkp-retention').value, 10);
   const dest_unit = document.getElementById('bkp-dest-unit')?.value || 'principal';
   const auto_permanent = document.getElementById('bkp-auto-permanent')?.checked ?? true;
+  const perm_dest_unit = auto_permanent ? (document.getElementById('bkp-perm-dest-unit')?.value || '') : '';
 
   const btn = document.getElementById('btn-submit-new-backup') || event.target.querySelector('button[type="submit"]');
   if (btn) {
@@ -234,6 +247,7 @@ async function submitNewBackup(event) {
         cron,
         retention,
         dest_unit,
+        perm_dest_unit,
         auto_permanent,
       }),
     });
@@ -241,6 +255,7 @@ async function submitNewBackup(event) {
     showToast(`Tarea de respaldo [${id}] programada con éxito.`, 'success');
     closeModal('modal-new-backup');
     document.getElementById('form-new-backup').reset();
+    toggleBackupPermanentDest();
     loadBackups();
   } catch (e) {
     // Ya mostrado
@@ -340,7 +355,19 @@ function openEditBackup(id) {
     autoPermEl.checked = t.auto_permanent !== false;
   }
 
+  const permUnitEl = document.getElementById('edit-bkp-perm-dest-unit');
+  if (permUnitEl) {
+    const histUnit = t.dest_unit || 'principal';
+    const rawPerm = t.perm_dest_unit || histUnit;
+    const selectedPerm = rawPerm === histUnit ? '' : rawPerm;
+    if (typeof buildPermanentUnitOptionsHtml === 'function' && Array.isArray(_storageUnitsData) && _storageUnitsData.length > 0) {
+      permUnitEl.innerHTML = buildPermanentUnitOptionsHtml(_storageUnitsData, selectedPerm);
+    }
+    permUnitEl.value = selectedPerm;
+  }
+
   toggleEditBackupFields();
+  toggleEditBackupPermanentDest();
   openModal('modal-edit-backup');
 }
 window.editBackup = openEditBackup;
@@ -367,6 +394,7 @@ async function submitEditBackup(event) {
   const retention = parseInt(document.getElementById('edit-bkp-retention').value, 10) || 30;
   const dest_unit = document.getElementById('edit-bkp-dest-unit')?.value || 'principal';
   const auto_permanent = document.getElementById('edit-bkp-auto-permanent')?.checked ?? true;
+  const perm_dest_unit = auto_permanent ? (document.getElementById('edit-bkp-perm-dest-unit')?.value || '') : '';
 
   const btn = document.getElementById('btn-submit-edit-backup') || event.target.querySelector('button[type="submit"]');
   if (btn) { btn.disabled = true; btn.classList.add('is-loading'); }
@@ -383,6 +411,7 @@ async function submitEditBackup(event) {
       cron,
       retention,
       dest_unit,
+      perm_dest_unit,
       auto_permanent,
     };
     if (proto === 'ssh' && _editBkpPort) {
