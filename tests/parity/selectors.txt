@@ -75,6 +75,7 @@ bkp-id
 bkp-ip
 bkp-pass
 bkp-path
+bkp-perm-dest-unit
 bkp-proto
 bkp-retention
 bkp-share
@@ -208,6 +209,7 @@ edit-bkp-id
 edit-bkp-ip
 edit-bkp-pass
 edit-bkp-path
+edit-bkp-perm-dest-unit
 edit-bkp-proto
 edit-bkp-retention
 edit-bkp-share
@@ -228,8 +230,10 @@ edit-user-role-val
 edit-user-samba-enabled
 edit-user-uname
 field-bkp-path
+field-bkp-perm-dest-unit
 field-bkp-share
 field-edit-bkp-path
+field-edit-bkp-perm-dest-unit
 field-edit-bkp-share
 field-restore-custom-dest
 file-dropzone-container
