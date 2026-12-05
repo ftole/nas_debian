@@ -45,6 +45,9 @@ pub struct BackupSpec {
     /// Unidad de destino (`principal` o nombre de unidad).
     #[serde(default)]
     pub dest_unit: String,
+    /// Unidad de destino para respaldos permanentes (`""`/`"same"` = misma unidad que históricos, `"principal"` o nombre de unidad).
+    #[serde(default)]
+    pub perm_dest_unit: String,
     /// Puerto SSH del origen.
     #[serde(default)]
     pub port: Option<u16>,
@@ -107,6 +110,20 @@ impl BackupSpec {
                     .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
         {
             return Err(NasError::Invalid("unidad de destino inválida".into()));
+        }
+
+        let punit = self.perm_dest_unit.trim();
+        if !punit.is_empty()
+            && punit != "principal"
+            && punit != "same"
+            && (punit.len() > 32
+                || !punit
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+        {
+            return Err(NasError::Invalid(
+                "unidad de destino permanente inválida".into(),
+            ));
         }
 
         match proto {
@@ -208,6 +225,19 @@ impl BackupSpec {
         }
     }
 
+    /// Raíz del repositorio de respaldos permanentes según la unidad seleccionada.
+    pub fn permanent_root(&self) -> String {
+        let punit = self.perm_dest_unit.trim();
+        if punit.is_empty() || punit == "same" {
+            self.destination_root()
+                .replace("BACKUPS_HISTORICOS", "BACKUPS_PERMANENTES")
+        } else if punit == "principal" {
+            "/srv/nas/BACKUPS_PERMANENTES".to_string()
+        } else {
+            format!("/srv/nas/unidades/{punit}/BACKUPS_PERMANENTES")
+        }
+    }
+
     /// Directorio de destino.
     pub fn destination(&self) -> String {
         format!("{}/{}", self.destination_root(), self.id.trim())
@@ -269,6 +299,7 @@ mod tests {
             cron: "0 2 * * *".into(),
             retention: 20,
             dest_unit: "principal".into(),
+            perm_dest_unit: String::new(),
             port: None,
             ssh_key: None,
             auto_permanent: true,
@@ -283,6 +314,34 @@ mod tests {
             cifs().destination(),
             "/srv/nas/BACKUPS_HISTORICOS/contabilidad"
         );
+        assert_eq!(cifs().permanent_root(), "/srv/nas/BACKUPS_PERMANENTES");
+
+        let mut custom_perm = cifs();
+        custom_perm.dest_unit = "disco1".into();
+        assert_eq!(
+            custom_perm.permanent_root(),
+            "/srv/nas/unidades/disco1/BACKUPS_PERMANENTES"
+        );
+        custom_perm.perm_dest_unit = "same".into();
+        assert_eq!(
+            custom_perm.permanent_root(),
+            "/srv/nas/unidades/disco1/BACKUPS_PERMANENTES"
+        );
+        custom_perm.perm_dest_unit = "principal".into();
+        assert_eq!(custom_perm.permanent_root(), "/srv/nas/BACKUPS_PERMANENTES");
+        custom_perm.perm_dest_unit = "disco2".into();
+        assert_eq!(
+            custom_perm.permanent_root(),
+            "/srv/nas/unidades/disco2/BACKUPS_PERMANENTES"
+        );
+        assert!(custom_perm.validate().is_ok());
+
+        let mut bad_perm = cifs();
+        bad_perm.perm_dest_unit = "../etc".into();
+        assert!(bad_perm.validate().is_err());
+
+        let runner_custom = custom_perm.render_runner(Proto::Cifs);
+        assert!(runner_custom.contains("PERM_ROOT='/srv/nas/unidades/disco2/BACKUPS_PERMANENTES'"));
     }
 
     #[test]
