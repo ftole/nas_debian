@@ -522,6 +522,12 @@ fn try_upgrade_managed_runner(id: &str, original: &str) -> Option<String> {
         return None;
     }
 
+    let perm_dest_unit = task
+        .perm_root
+        .as_deref()
+        .map(|_| task.perm_dest_unit())
+        .unwrap_or_default();
+
     let spec = BackupSpec {
         id: task.id,
         proto: proto_str.to_string(),
@@ -533,6 +539,7 @@ fn try_upgrade_managed_runner(id: &str, original: &str) -> Option<String> {
         cron: "0 23 * * *".to_string(),
         retention: task.retention,
         dest_unit,
+        perm_dest_unit,
         port: task.port,
         ssh_key: task.key_file,
         auto_permanent: task.auto_permanent,
