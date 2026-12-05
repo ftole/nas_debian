@@ -421,12 +421,7 @@ fn calculate_task_storage_with_timeout(
     timeout_secs: u64,
 ) -> TaskStorageSummary {
     let hist_dir = task.task_dir();
-    let s = hist_dir.to_string_lossy();
-    let perm_dir = if s.contains("BACKUPS_HISTORICOS") {
-        PathBuf::from(s.replace("BACKUPS_HISTORICOS", "BACKUPS_PERMANENTES"))
-    } else {
-        PathBuf::from(format!("/srv/nas/BACKUPS_PERMANENTES/{}", task.id))
-    };
+    let perm_dir = task.perm_task_dir();
 
     // 1. Encontrar todos los candidatos a respaldo completo (snapshots e inmutables FULL)
     let mut candidates = Vec::new();
@@ -516,12 +511,7 @@ pub fn task_storage_with_cache(task: &nas_engine::tasks::BackupTask) -> TaskStor
     }
 
     let hist_dir = task.task_dir();
-    let s = hist_dir.to_string_lossy();
-    let perm_dir = if s.contains("BACKUPS_HISTORICOS") {
-        PathBuf::from(s.replace("BACKUPS_HISTORICOS", "BACKUPS_PERMANENTES"))
-    } else {
-        PathBuf::from(format!("/srv/nas/BACKUPS_PERMANENTES/{}", task.id))
-    };
+    let perm_dir = task.perm_task_dir();
 
     if !hist_dir.is_dir() && !perm_dir.is_dir() {
         let empty = TaskStorageSummary {
@@ -597,6 +587,7 @@ mod tests {
             port: None,
             retention: 7,
             destination_root: "/tmp/nonexistent-nas-hist".into(),
+            perm_root: None,
             log_dir: "/tmp/nonexistent-nas-logs".into(),
             credentials_file: None,
             key_file: None,
@@ -648,6 +639,7 @@ mod tests {
             port: None,
             retention: 3,
             destination_root: root.to_string_lossy().to_string(),
+            perm_root: None,
             log_dir: root.to_string_lossy().to_string(),
             credentials_file: None,
             key_file: None,
