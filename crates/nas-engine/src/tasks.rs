@@ -59,6 +59,8 @@ pub struct BackupTask {
     pub retention: u32,
     /// Raíz del repositorio histórico.
     pub destination_root: String,
+    /// Raíz explícita de respaldos permanentes (`PERM_ROOT`), si difiere del destino histórico.
+    pub perm_root: Option<String>,
     /// Directorio de bitácoras.
     pub log_dir: String,
     /// Archivo de credenciales CIFS (0600 root:root).
@@ -155,6 +157,7 @@ impl BackupTask {
             retention,
             destination_root: extract(script, "DEST_ROOT")
                 .unwrap_or_else(|| DEFAULT_DESTINATION.to_string()),
+            perm_root: extract(script, "PERM_ROOT"),
             log_dir: extract(script, "LOG_DIR").unwrap_or_else(|| DEFAULT_LOG_DIR.to_string()),
             credentials_file: extract(script, "CRED_FILE"),
             key_file: extract(script, "KEY_FILE"),
@@ -238,6 +241,33 @@ impl BackupTask {
         }
 
         problems
+    }
+
+    /// Raíz efectiva de respaldos permanentes (`PERM_ROOT` si es válida o derivada de `destination_root`).
+    pub fn effective_perm_root(&self) -> String {
+        if let Some(ref root) = self.perm_root {
+            let trimmed = root.trim().trim_end_matches('/');
+            if trimmed.starts_with("/srv/nas") && trimmed.ends_with("/BACKUPS_PERMANENTES") {
+                return trimmed.to_string();
+            }
+        }
+        self.destination_root
+            .replace("BACKUPS_HISTORICOS", "BACKUPS_PERMANENTES")
+    }
+
+    /// Directorio de respaldos permanentes de la tarea.
+    pub fn perm_task_dir(&self) -> PathBuf {
+        PathBuf::from(self.effective_perm_root()).join(&self.id)
+    }
+
+    /// Unidad de destino efectiva para respaldos permanentes (`principal` o `<unit>`).
+    pub fn perm_dest_unit(&self) -> String {
+        let root = self.effective_perm_root();
+        root.strip_prefix("/srv/nas/unidades/")
+            .and_then(|rest| rest.strip_suffix("/BACKUPS_PERMANENTES"))
+            .filter(|unit| !unit.is_empty() && !unit.contains('/'))
+            .unwrap_or("principal")
+            .to_string()
     }
 
     /// Directorio base de la tarea en el repositorio histórico (ruta local).
@@ -468,5 +498,23 @@ mod unificador_tests {
         let now = chrono::Local::now();
         let plan = task.plan(None, &now);
         assert!(plan.iter().all(|step| !step.is_empty()));
+    }
+
+    #[test]
+    fn resuelve_perm_root_explicito_y_fallback() {
+        let base = BackupTask::parse("demo", runner_text()).expect("task");
+        assert_eq!(base.effective_perm_root(), "/srv/nas/BACKUPS_PERMANENTES");
+        assert_eq!(base.perm_dest_unit(), "principal");
+
+        let with_perm = BackupTask::parse(
+            "demo",
+            "SOURCE_TYPE=\"local\"\nSRC_PATH=\"/datos\"\nDEST_ROOT='/srv/nas/BACKUPS_HISTORICOS'\nPERM_ROOT='/srv/nas/unidades/disco2/BACKUPS_PERMANENTES'\n",
+        )
+        .expect("task perm");
+        assert_eq!(
+            with_perm.effective_perm_root(),
+            "/srv/nas/unidades/disco2/BACKUPS_PERMANENTES"
+        );
+        assert_eq!(with_perm.perm_dest_unit(), "disco2");
     }
 }
