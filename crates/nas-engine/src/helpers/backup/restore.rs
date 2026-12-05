@@ -196,7 +196,8 @@ fn resolve_snapshot_dir(
         return Err(NasError::Invalid("ruta de snapshot inválida".into()));
     }
 
-    let perm_repo = PathBuf::from(
+    let perm_explicit = PathBuf::from(&task_info.perm_root).join(id);
+    let perm_derived = PathBuf::from(
         task_info
             .dest_root
             .replace("BACKUPS_HISTORICOS", "BACKUPS_PERMANENTES"),
@@ -204,10 +205,12 @@ fn resolve_snapshot_dir(
     .join(id);
     let hist_repo = PathBuf::from(&task_info.dest_root).join(id);
 
-    let allowed_repos: Vec<PathBuf> = [perm_repo, hist_repo]
+    let mut allowed_repos: Vec<PathBuf> = [perm_explicit, perm_derived, hist_repo]
         .into_iter()
         .filter_map(|p| std::fs::canonicalize(&p).ok())
         .collect();
+    allowed_repos.sort();
+    allowed_repos.dedup();
 
     if snap_str.starts_with('/') {
         let candidate = Path::new(snap_str);
@@ -674,6 +677,10 @@ mod tests {
         let info = TaskScriptInfo {
             dest_root: root
                 .join("BACKUPS_HISTORICOS")
+                .to_string_lossy()
+                .to_string(),
+            perm_root: root
+                .join("BACKUPS_PERMANENTES")
                 .to_string_lossy()
                 .to_string(),
             ..Default::default()
