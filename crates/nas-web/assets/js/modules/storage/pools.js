@@ -1,5 +1,17 @@
 
 let _storageUnitsData = [];
+
+function buildPermanentUnitOptionsHtml(units, selectedValue = '') {
+  const baseOpt = `<option value="" ${!selectedValue ? 'selected' : ''}>Misma unidad que los históricos (Hardlinks · 0 bytes extra)</option>`;
+  const list = Array.isArray(units) ? units : [];
+  const unitOpts = list.map(u => {
+    const rawPath = String(u.path || '/srv/nas').replace(/\/+$/, '');
+    const permPath = `${rawPath}/BACKUPS_PERMANENTES`;
+    const space = u.total ? ` · ${escapeHtml(u.used)} / ${escapeHtml(u.total)}` : '';
+    return `<option value="${escapeHtml(u.id)}" ${u.id === selectedValue ? 'selected' : ''}>${escapeHtml(u.name)} (${escapeHtml(permPath)})${space}</option>`;
+  }).join('');
+  return baseOpt + unitOpts;
+}
 let _pendingPoolAction = null;
 
 function isLvmDevice(devicePath) {
@@ -243,6 +255,16 @@ async function loadStorageUnits() {
       editBkpDestSel.innerHTML = units.map(u => {
         return `<option value="${escapeHtml(u.id)}" ${u.id === curr ? 'selected' : ''}>${escapeHtml(u.name)} (${escapeHtml(u.path)})${u.total ? ' · ' + escapeHtml(u.used) + ' / ' + escapeHtml(u.total) : ''}</option>`;
       }).join('');
+    }
+    const bkpPermDestSel = document.getElementById('bkp-perm-dest-unit');
+    if (bkpPermDestSel) {
+      const curr = bkpPermDestSel.value || '';
+      bkpPermDestSel.innerHTML = buildPermanentUnitOptionsHtml(units, curr);
+    }
+    const editBkpPermDestSel = document.getElementById('edit-bkp-perm-dest-unit');
+    if (editBkpPermDestSel) {
+      const curr = editBkpPermDestSel.value || '';
+      editBkpPermDestSel.innerHTML = buildPermanentUnitOptionsHtml(units, curr);
     }
 
     // Poblar selector de mantenimiento (Scrub/TRIM) y wizard de ampliación
