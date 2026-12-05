@@ -7,6 +7,8 @@ impl BackupSpec {
     pub fn render_runner(&self, proto: Proto) -> String {
         let id = self.id.trim();
         let dest_root = self.destination_root();
+        let perm_root = self.permanent_root();
+        let q_perm_root = shell_single_quote(&perm_root);
         let dest = self.destination();
         let cred = match proto {
             Proto::Cifs | Proto::Ssh => format!("/etc/backup-credentials/{id}.cred"),
@@ -83,6 +85,7 @@ SRC_PORT={port}
 RETENTION={retention}
 AUTO_PERMANENT={auto_permanent}
 DEST_ROOT={q_dest_root}
+PERM_ROOT={q_perm_root}
 LOG_DIR="${{LOG_DIR:-/srv/nas/LOGS_BACKUP}}"
 CRED_FILE={q_cred}
 KEY_FILE={q_key}
@@ -90,7 +93,7 @@ MODE="$SOURCE_TYPE"
 CRED="$CRED_FILE"
 # Destino: {dest}
 BKP_DIR="${{BKP_DIR:-$DEST_ROOT/$TASK}}"
-PERM_DIR="${{PERM_DIR:-${{DEST_ROOT/BACKUPS_HISTORICOS/BACKUPS_PERMANENTES}}/$TASK}}"
+PERM_DIR="${{PERM_DIR:-$PERM_ROOT/$TASK}}"
 LOG="${{LOG_FILE:-$LOG_DIR/backup_${{TASK}}.log}}"
 MOUNT="${{MOUNT_ROOT:-/mnt/backup_sources}}/$TASK"
 PROG_FILE="${{PROG_FILE:-/run/nas-backup-$TASK.progress}}"
@@ -340,9 +343,24 @@ fi
 if btrfs subvolume show "$FINAL" >/dev/null 2>&1; then btrfs property set "$FINAL" ro true 2>/dev/null || true; fi
 
 freeze_auto_permanent() {{
-    local tag="$1" label="$2" perm_dest="$3" perm_stage="$4" perm_size perm_files
+    local tag="$1" label="$2" perm_dest="$3" perm_stage="$4" perm_size perm_files prev_perm=""
     rm -rf -- "$perm_stage" 2>/dev/null || true
+    local copied=false
     if cp -al "$FINAL" "$perm_stage" 2>/dev/null || cp -a --reflink=always "$FINAL" "$perm_stage" 2>/dev/null; then
+        copied=true
+    else
+        rm -rf -- "$perm_stage" 2>/dev/null || true
+        mkdir -p "$perm_stage" 2>/dev/null || true
+        local perm_link_args=()
+        prev_perm=$(find "$PERM_DIR" -mindepth 1 -maxdepth 1 -type d -name 'FULL_*' 2>/dev/null | LC_ALL=C sort | tail -n 1 || true)
+        if [ -n "$prev_perm" ] && [ -d "$prev_perm" ]; then
+            perm_link_args=(--link-dest="$prev_perm")
+        fi
+        if nice -n 10 ionice -c 2 -n 7 rsync -aAXH --numeric-ids --safe-links "${{perm_link_args[@]}}" -- "$FINAL/" "$perm_stage/" 2>> "$LOG"; then
+            copied=true
+        fi
+    fi
+    if [ "$copied" = "true" ]; then
         perm_size=$(du -sb "$perm_stage" 2>/dev/null | awk 'NR==1{{print $1}}' || true)
         perm_files=$(find "$perm_stage" -type f 2>/dev/null | wc -l || true)
         printf '{{"task":"%s","name":"%s","path":"%s","date":"%s","tag":"%s","size_bytes":%s,"files_count":%s}}\n' \
@@ -416,6 +434,7 @@ fi
             retention = self.retention,
             auto_permanent = self.auto_permanent,
             q_dest_root = shell_single_quote(&dest_root),
+            q_perm_root = q_perm_root,
             q_cred = shell_single_quote(&cred),
             q_key = shell_single_quote(&key_file),
             dest = dest,
