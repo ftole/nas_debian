@@ -54,6 +54,24 @@ fn dest_unit_from_root(dest_root: &str) -> String {
     "principal".to_string()
 }
 
+fn perm_unit_from_root(perm_root: Option<&str>) -> String {
+    let Some(raw) = perm_root else {
+        return String::new();
+    };
+    let trimmed = raw.trim().trim_end_matches('/');
+    if let Some(rest) = trimmed.strip_prefix("/srv/nas/unidades/") {
+        if let Some(unit) = rest.strip_suffix("/BACKUPS_PERMANENTES") {
+            if !unit.is_empty() && !unit.contains('/') {
+                return unit.to_string();
+            }
+        }
+    }
+    if trimmed == "/srv/nas/BACKUPS_PERMANENTES" {
+        return "principal".to_string();
+    }
+    String::new()
+}
+
 fn is_allowed_cron_path(path_val: &str) -> bool {
     !path_val.is_empty()
         && path_val
@@ -105,6 +123,7 @@ fn render_validated_runner(
         cron,
         retention: parsed_task.retention,
         dest_unit: dest_unit_from_root(&parsed_task.destination_root),
+        perm_dest_unit: perm_unit_from_root(parsed_task.perm_root.as_deref()),
         port: parsed_task.port,
         ssh_key: key_text
             .map(str::to_string)
@@ -120,6 +139,13 @@ fn render_validated_runner(
         return Err(NasError::Denied(
             "DEST_ROOT no permitido o fuera de las rutas válidas".into(),
         ));
+    }
+    if let Some(ref raw_perm) = parsed_task.perm_root {
+        if raw_perm.trim().trim_end_matches('/') != spec.permanent_root().trim_end_matches('/') {
+            return Err(NasError::Denied(
+                "PERM_ROOT no permitido o fuera de las rutas válidas".into(),
+            ));
+        }
     }
     Ok((spec.render_runner(proto), validated_dest_root))
 }
@@ -381,7 +407,7 @@ pub fn install_backup_task(runner: &Runner, id: &str) -> NasResult<String> {
     let _ = std::fs::remove_file(&cred_src);
     let _ = std::fs::remove_file(&key_src);
 
-    let perm_root = dest_root.replace("BACKUPS_HISTORICOS", "BACKUPS_PERMANENTES");
+    let perm_root = parsed_task.effective_perm_root();
     let perm_task_dir = PathBuf::from(&perm_root).join(id);
     let _ = std::fs::create_dir_all(&perm_task_dir);
     let _ = runner
@@ -601,7 +627,7 @@ pub(super) fn install_backup_spec_with_dirs(
         let _ =
             runner.run(&CommandSpec::new("chmod").args(["2770", &dest_root_str, &task_dest_str]));
 
-        let perm_root = dest_root_str.replace("BACKUPS_HISTORICOS", "BACKUPS_PERMANENTES");
+        let perm_root = spec.permanent_root();
         let perm_task_dir = PathBuf::from(&perm_root).join(id);
         let _ = std::fs::create_dir_all(&perm_task_dir);
         let perm_str = perm_task_dir.to_string_lossy().to_string();
