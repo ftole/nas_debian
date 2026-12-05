@@ -2006,70 +2006,88 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
 <!--IF:role_has_backups-->
   <!-- Modal: Nueva Tarea de Backup -->
   <div class="modal-backdrop modal-static" id="modal-new-backup">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <h3>Programar nueva tarea de respaldo</h3>
         <button class="modal-close" onclick="closeModal('modal-new-backup')">&times;</button>
       </div>
       <div class="modal-body">
         <form id="form-new-backup" onsubmit="submitNewBackup(event)">
-          <div class="form-group">
-            <label for="bkp-id">Identificador único de la tarea:</label>
-            <input type="text" id="bkp-id" required placeholder="ej. srv_win_ventas" pattern="[a-z0-9_\-]+">
+          <div class="modal-form-grid">
+            <div class="form-group">
+              <label for="bkp-id">Identificador único de la tarea:</label>
+              <input type="text" id="bkp-id" required placeholder="ej. srv_win_ventas" pattern="[a-z0-9_\-]+">
+            </div>
+            <div class="form-group">
+              <label for="bkp-proto">Protocolo de replicación:</label>
+              <select id="bkp-proto" onchange="toggleBackupFields()">
+                <option value="cifs">CIFS / SMB 3.1.1 (Servidor Windows)</option>
+                <option value="ssh">SSH + Rsync (Servidor Linux Remoto)</option>
+              </select>
+            </div>
           </div>
           <div class="form-group">
-            <label for="bkp-proto">Protocolo de replicación:</label>
-            <select id="bkp-proto" onchange="toggleBackupFields()">
-              <option value="cifs">CIFS / SMB 3.1.1 (Servidor Windows)</option>
-              <option value="ssh">SSH + Rsync (Servidor Linux Remoto)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="bkp-dest-unit">Unidad de destino para respaldos:</label>
+            <label for="bkp-dest-unit">Unidad de destino para respaldos históricos:</label>
             <select id="bkp-dest-unit" name="dest_unit">
               <option value="principal">Unidad Principal (/srv/nas/BACKUPS_HISTORICOS)</option>
             </select>
             <small>Unidad física donde se almacenarán los snapshots y versiones del respaldo.</small>
           </div>
-          <div class="form-group">
-            <label for="bkp-ip">Dirección IP o Nombre del Host Remoto:</label>
-            <input type="text" id="bkp-ip" required placeholder="ej. 10.10.1.50">
+          <div class="modal-form-grid">
+            <div class="form-group">
+              <label for="bkp-ip">Dirección IP o Nombre del Host Remoto:</label>
+              <input type="text" id="bkp-ip" required placeholder="ej. 10.10.1.50">
+            </div>
+            <div class="form-group" id="field-bkp-share">
+              <label for="bkp-share">Recurso compartido remoto:</label>
+              <input type="text" id="bkp-share" placeholder="ej. Facturacion o C$">
+            </div>
+            <div class="form-group" id="field-bkp-path" style="display:none;">
+              <label for="bkp-path">Ruta absoluta remota en Linux:</label>
+              <input type="text" id="bkp-path" placeholder="ej. /var/www">
+            </div>
           </div>
-          <div class="form-group" id="field-bkp-share">
-            <label for="bkp-share">Recurso compartido remoto:</label>
-            <input type="text" id="bkp-share" placeholder="ej. Facturacion o C$">
+          <div class="modal-form-grid">
+            <div class="form-group">
+              <label for="bkp-user">Usuario remoto (ej. Administrador o DOMINIO\usuario):</label>
+              <input type="text" id="bkp-user" required placeholder="ej. Administrador">
+            </div>
+            <div class="form-group">
+              <label for="bkp-pass">Contraseña:</label>
+              <input type="password" id="bkp-pass" required>
+            </div>
           </div>
-          <div class="form-group" id="field-bkp-path" style="display:none;">
-            <label for="bkp-path">Ruta absoluta remota en Linux:</label>
-            <input type="text" id="bkp-path" placeholder="ej. /var/www">
-          </div>
-          <div class="form-group">
-            <label for="bkp-user">Usuario remoto (ej. Administrador o DOMINIO\usuario):</label>
-            <input type="text" id="bkp-user" required placeholder="ej. Administrador">
-          </div>
-          <div class="form-group">
-            <label for="bkp-pass">Contraseña:</label>
-            <input type="password" id="bkp-pass" required>
-          </div>
-          <div class="form-group">
-            <label for="bkp-cron">Frecuencia programada (Cron):</label>
-            <select id="bkp-cron">
-              <option value="0 23 * * *">Diario a las 23:00 hrs (Recomendado)</option>
-              <option value="0 */6 * * *">Cada 6 horas</option>
-              <option value="0 * * * *">Cada hora en punto</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="bkp-retention">Snapshots a conservar antes de rotar:</label>
-            <input type="number" id="bkp-retention" class="form-control" value="30" min="1" max="365">
+          <div class="modal-form-grid">
+            <div class="form-group">
+              <label for="bkp-cron">Frecuencia programada (Cron):</label>
+              <select id="bkp-cron">
+                <option value="0 23 * * *">Diario a las 23:00 hrs (Recomendado)</option>
+                <option value="0 */6 * * *">Cada 6 horas</option>
+                <option value="0 * * * *">Cada hora en punto</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="bkp-retention">Snapshots a conservar antes de rotar:</label>
+              <input type="number" id="bkp-retention" class="form-control" value="30" min="1" max="365">
+            </div>
           </div>
           <div class="form-group checkbox-group" style="margin-top:10px;">
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-              <input type="checkbox" id="bkp-auto-permanent" checked>
+              <input type="checkbox" id="bkp-auto-permanent" checked onchange="toggleBackupPermanentDest()">
               <span>Generar respaldo permanente inicial y mensual (Golden Snapshot)</span>
             </label>
             <small style="display:block; color:var(--text-muted); margin-top:2px;">
               Crea automáticamente un Golden Snapshot inicial (FULL_..._INICIAL) y el día 1 de cada mes (FULL_..._MENSUAL) inmutable y deduplicado con hardlinks.
+            </small>
+          </div>
+          <div class="form-group" id="field-bkp-perm-dest-unit" style="margin-top:10px;">
+            <label for="bkp-perm-dest-unit">Destino para respaldos permanentes (inicial y mensual):</label>
+            <select id="bkp-perm-dest-unit" name="perm_dest_unit">
+              <option value="">Misma unidad que los históricos (Hardlinks · 0 bytes extra)</option>
+              <option value="principal">Unidad Principal (/srv/nas/BACKUPS_PERMANENTES)</option>
+            </select>
+            <small style="display:block; color:var(--text-muted); margin-top:2px;">
+              En la misma unidad usa hardlinks (instantáneo, 0 bytes extra). En otra unidad realiza copia física deduplicada entre permanentes.
             </small>
           </div>
         </form>
@@ -2086,70 +2104,88 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
 
   <!-- Modal: Editar Tarea de Backup -->
   <div class="modal-backdrop modal-static" id="modal-edit-backup">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <h3>Editar tarea de respaldo</h3>
         <button class="modal-close" onclick="closeModal('modal-edit-backup')">&times;</button>
       </div>
       <div class="modal-body">
         <form id="form-edit-backup" onsubmit="submitEditBackup(event)">
-          <div class="form-group">
-            <label for="edit-bkp-id">Identificador único de la tarea:</label>
-            <input type="text" id="edit-bkp-id" readonly style="font-weight:600; background:var(--bg-surface);">
+          <div class="modal-form-grid">
+            <div class="form-group">
+              <label for="edit-bkp-id">Identificador único de la tarea:</label>
+              <input type="text" id="edit-bkp-id" readonly style="font-weight:600; background:var(--bg-surface);">
+            </div>
+            <div class="form-group">
+              <label for="edit-bkp-proto">Protocolo de replicación:</label>
+              <select id="edit-bkp-proto" onchange="toggleEditBackupFields()">
+                <option value="cifs">CIFS / SMB 3.1.1 (Servidor Windows)</option>
+                <option value="ssh">SSH + Rsync (Servidor Linux Remoto)</option>
+              </select>
+            </div>
           </div>
           <div class="form-group">
-            <label for="edit-bkp-proto">Protocolo de replicación:</label>
-            <select id="edit-bkp-proto" onchange="toggleEditBackupFields()">
-              <option value="cifs">CIFS / SMB 3.1.1 (Servidor Windows)</option>
-              <option value="ssh">SSH + Rsync (Servidor Linux Remoto)</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="edit-bkp-dest-unit">Unidad de destino para respaldos:</label>
+            <label for="edit-bkp-dest-unit">Unidad de destino para respaldos históricos:</label>
             <select id="edit-bkp-dest-unit" name="dest_unit">
               <option value="principal">Unidad Principal (/srv/nas/BACKUPS_HISTORICOS)</option>
             </select>
             <small>Unidad física donde se almacenarán los snapshots y versiones del respaldo.</small>
           </div>
-          <div class="form-group">
-            <label for="edit-bkp-ip">Dirección IP o Nombre del Host Remoto:</label>
-            <input type="text" id="edit-bkp-ip" required placeholder="ej. 10.10.1.50">
+          <div class="modal-form-grid">
+            <div class="form-group">
+              <label for="edit-bkp-ip">Dirección IP o Nombre del Host Remoto:</label>
+              <input type="text" id="edit-bkp-ip" required placeholder="ej. 10.10.1.50">
+            </div>
+            <div class="form-group" id="field-edit-bkp-share">
+              <label for="edit-bkp-share">Recurso compartido remoto:</label>
+              <input type="text" id="edit-bkp-share" placeholder="ej. Facturacion o C$">
+            </div>
+            <div class="form-group" id="field-edit-bkp-path" style="display:none;">
+              <label for="edit-bkp-path">Ruta absoluta remota en Linux:</label>
+              <input type="text" id="edit-bkp-path" placeholder="ej. /var/www">
+            </div>
           </div>
-          <div class="form-group" id="field-edit-bkp-share">
-            <label for="edit-bkp-share">Recurso compartido remoto:</label>
-            <input type="text" id="edit-bkp-share" placeholder="ej. Facturacion o C$">
+          <div class="modal-form-grid">
+            <div class="form-group">
+              <label for="edit-bkp-user">Usuario remoto (ej. Administrador o DOMINIO\usuario):</label>
+              <input type="text" id="edit-bkp-user" required placeholder="ej. Administrador">
+            </div>
+            <div class="form-group">
+              <label for="edit-bkp-pass">Contraseña (dejar en blanco para conservar la actual):</label>
+              <input type="password" id="edit-bkp-pass" placeholder="•••••••• (sin cambios)">
+            </div>
           </div>
-          <div class="form-group" id="field-edit-bkp-path" style="display:none;">
-            <label for="edit-bkp-path">Ruta absoluta remota en Linux:</label>
-            <input type="text" id="edit-bkp-path" placeholder="ej. /var/www">
-          </div>
-          <div class="form-group">
-            <label for="edit-bkp-user">Usuario remoto (ej. Administrador o DOMINIO\usuario):</label>
-            <input type="text" id="edit-bkp-user" required placeholder="ej. Administrador">
-          </div>
-          <div class="form-group">
-            <label for="edit-bkp-pass">Contraseña (dejar en blanco para conservar la actual):</label>
-            <input type="password" id="edit-bkp-pass" placeholder="•••••••• (sin cambios)">
-          </div>
-          <div class="form-group">
-            <label for="edit-bkp-cron">Frecuencia programada (Cron):</label>
-            <select id="edit-bkp-cron">
-              <option value="0 23 * * *">Diario a las 23:00 hrs (Recomendado)</option>
-              <option value="0 */6 * * *">Cada 6 horas</option>
-              <option value="0 * * * *">Cada hora en punto</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="edit-bkp-retention">Snapshots a conservar antes de rotar:</label>
-            <input type="number" id="edit-bkp-retention" class="form-control" value="30" min="1" max="365">
+          <div class="modal-form-grid">
+            <div class="form-group">
+              <label for="edit-bkp-cron">Frecuencia programada (Cron):</label>
+              <select id="edit-bkp-cron">
+                <option value="0 23 * * *">Diario a las 23:00 hrs (Recomendado)</option>
+                <option value="0 */6 * * *">Cada 6 horas</option>
+                <option value="0 * * * *">Cada hora en punto</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="edit-bkp-retention">Snapshots a conservar antes de rotar:</label>
+              <input type="number" id="edit-bkp-retention" class="form-control" value="30" min="1" max="365">
+            </div>
           </div>
           <div class="form-group checkbox-group" style="margin-top:10px;">
             <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-              <input type="checkbox" id="edit-bkp-auto-permanent" checked>
+              <input type="checkbox" id="edit-bkp-auto-permanent" checked onchange="toggleEditBackupPermanentDest()">
               <span>Generar respaldo permanente inicial y mensual (Golden Snapshot)</span>
             </label>
             <small style="display:block; color:var(--text-muted); margin-top:2px;">
               Crea automáticamente un Golden Snapshot inicial (FULL_..._INICIAL) y el día 1 de cada mes (FULL_..._MENSUAL) inmutable y deduplicado con hardlinks.
+            </small>
+          </div>
+          <div class="form-group" id="field-edit-bkp-perm-dest-unit" style="margin-top:10px;">
+            <label for="edit-bkp-perm-dest-unit">Destino para respaldos permanentes (inicial y mensual):</label>
+            <select id="edit-bkp-perm-dest-unit" name="perm_dest_unit">
+              <option value="">Misma unidad que los históricos (Hardlinks · 0 bytes extra)</option>
+              <option value="principal">Unidad Principal (/srv/nas/BACKUPS_PERMANENTES)</option>
+            </select>
+            <small style="display:block; color:var(--text-muted); margin-top:2px;">
+              En la misma unidad usa hardlinks (instantáneo, 0 bytes extra). En otra unidad realiza copia física deduplicada entre permanentes.
             </small>
           </div>
         </form>
