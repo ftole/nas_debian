@@ -139,6 +139,9 @@ pub async fn backup_plan(
     _user: AuthenticatedUser,
     axum::Json(body): axum::Json<crate::routes::files::PathBody>,
 ) -> Response {
+    if !state.role.has_backups() {
+        return forbidden("el rol ARCHIVOS no expone tareas de respaldo");
+    }
     let dir = state.backup_dir.clone();
     let id = body.path;
     match state
@@ -184,6 +187,9 @@ pub async fn backup_run(
     headers: HeaderMap,
     axum::Json(body): axum::Json<BackupRunBody>,
 ) -> Response {
+    if !state.role.has_backups() {
+        return forbidden("el rol ARCHIVOS no expone tareas de respaldo");
+    }
     let user = admin.user().username().to_string();
 
     if !nas_engine::backup_control::valid_id(&body.path) {
@@ -234,6 +240,9 @@ pub async fn backup_run(
 }
 
 pub async fn backups_running(State(state): State<AppState>, _user: AuthenticatedUser) -> Response {
+    if !state.role.has_backups() {
+        return forbidden("el rol ARCHIVOS no expone tareas de respaldo");
+    }
     match state
         .run_system_blocking(|| {
             let output = Runner::new().run(
