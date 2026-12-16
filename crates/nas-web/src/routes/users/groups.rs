@@ -165,7 +165,19 @@ pub async fn group_create(
             .await;
             axum::Json(ApiResponse::<serde_json::Value>::ok_empty("Grupo creado")).into_response()
         }
-        Err(error) => server_error(&error),
+        Err(error) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "group_create",
+                &name,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
     }
 }
 
@@ -270,6 +282,18 @@ pub async fn group_delete(
             ))
             .into_response()
         }
-        Err(error) => server_error(&error),
+        Err(error) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "group_delete",
+                &name,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
     }
 }
