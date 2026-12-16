@@ -694,3 +694,36 @@ async fn login_aplica_backpressure_503_cuando_cola_esta_saturada() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn admin_no_puede_escalar_a_superadmin_via_groups() {
+    let dir = temp_dir("web_sec_grp_superadmin");
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin_normal", &sha256_hex("Secreta123"), "admin")
+        .expect("admin");
+    let auth = Auth::with_csrf_secret(db, 3600, false, [0x42u8; 32]);
+    let session = auth
+        .login("admin_normal", "Secreta123", chrono::Utc::now().timestamp())
+        .expect("login")
+        .expect("sesion");
+    let cookie = format!("nas_session={session}");
+    let csrf = auth.csrf_for_session(&session);
+    let app = router(AppState::new(auth, paths_for(&dir), ServerRole::Arquivos));
+
+    for uri in ["/api/users", "/api/users/update"] {
+        let req = Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header("cookie", &cookie)
+            .header("x-csrf-token", &csrf)
+            .header("content-type", "application/json")
+            .body(Body::from(
+                r#"{"username":"usuarioprueba","password":"Secreta123!","groups":["grp_superadmin"]}"#,
+            ))
+            .expect("req");
+        let resp = app.clone().oneshot(req).await.expect("resp");
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN, "uri {uri}");
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
