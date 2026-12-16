@@ -65,12 +65,64 @@ pub fn validate_share_spec(spec: &nas_engine::samba::ShareSpec) -> Result<(), Na
     Ok(())
 }
 
-pub fn stage_and_apply(conf: &str) -> Result<(), String> {
-    let stamp = chrono::Local::now().format("%Y%m%d%H%M%S%3f");
-    let dir = std::path::Path::new("/var/lib/nas/staging");
+fn staging_entropy_hex() -> String {
+    use std::io::Read;
+    let mut buf = [0u8; 8];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        if f.read_exact(&mut buf).is_ok() {
+            return buf.iter().map(|b| format!("{b:02x}")).collect();
+        }
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{:08x}{:08x}", std::process::id(), nanos as u64)
+}
+
+fn write_exclusive_smb_stage(
+    dir: &std::path::Path,
+    conf: &str,
+) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    #[cfg(unix)]
+    use std::os::unix::fs::OpenOptionsExt;
+
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    let staged = dir.join(format!("smbconf_{stamp}"));
-    std::fs::write(&staged, conf).map_err(|error| error.to_string())?;
+    let meta = std::fs::symlink_metadata(dir).map_err(|error| error.to_string())?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err("directorio de staging SMB inválido".to_string());
+    }
+
+    let stamp = chrono::Local::now().format("%Y%m%d%H%M%S%3f");
+    for _ in 0..8 {
+        let rand_hex = staging_entropy_hex();
+        let staged = dir.join(format!("smbconf_{stamp}_{rand_hex}"));
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        opts.mode(0o600);
+        match opts.open(&staged) {
+            Ok(mut file) => {
+                if let Err(err) = file
+                    .write_all(conf.as_bytes())
+                    .and_then(|()| file.sync_all())
+                {
+                    let _ = std::fs::remove_file(&staged);
+                    return Err(err.to_string());
+                }
+                return Ok(staged);
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err.to_string()),
+        }
+    }
+    Err("no se pudo crear archivo temporal exclusivo para smb.conf".to_string())
+}
+
+pub fn stage_and_apply(conf: &str) -> Result<(), String> {
+    let dir = std::path::Path::new("/var/lib/nas/staging");
+    let staged = write_exclusive_smb_stage(dir, conf)?;
 
     let staged_str = staged.to_string_lossy().to_string();
     match run_nas_helper("samba-apply", &[&staged_str], None, 60) {
@@ -157,5 +209,32 @@ pub fn revoke_removed_acls(
                 spec.path
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_exclusive_smb_stage;
+
+    #[test]
+    fn write_exclusive_smb_stage_crea_archivo_0600_sin_symlinks() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let base =
+            std::env::temp_dir().join(format!("nas-smb-stage-{}-{nanos}", std::process::id()));
+        let staged = write_exclusive_smb_stage(&base, "[global]\nworkgroup = WORKGROUP\n").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&staged).unwrap(),
+            "[global]\nworkgroup = WORKGROUP\n"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&staged).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
