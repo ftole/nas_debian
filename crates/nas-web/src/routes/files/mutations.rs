@@ -3,6 +3,7 @@ mod upload;
 
 use axum::{
     extract::State,
+    http::HeaderMap,
     response::{IntoResponse, Response},
 };
 
@@ -10,7 +11,7 @@ use super::{file_root_for_async, CreateFileBody, MoveBody, PathBody, RenameBody}
 use crate::{
     extractors::AuthenticatedUser,
     files::sanitize_filename,
-    routes::common::{bad_request, error_response, server_error, ApiResponse},
+    routes::common::{audit_ip, bad_request, error_response, server_error, ApiResponse},
     AppState,
 };
 
@@ -19,7 +20,8 @@ pub use upload::files_upload;
 /// Crea un directorio.
 pub async fn files_mkdir(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
+    headers: HeaderMap,
     axum::Json(body): axum::Json<PathBody>,
 ) -> Response {
     let root = match file_root_for_async(&state, body.root.as_deref()).await {
@@ -48,20 +50,59 @@ pub async fn files_mkdir(
         }
     };
 
+    let audit_target = target.clone();
+    let actor = user.username().to_string();
     match state.run_system_blocking(move || root.mkdir(&target)).await {
-        Ok(Ok(_)) => axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
-            "Directorio creado",
-        ))
-        .into_response(),
-        Ok(Err(error)) => error_response(error),
-        Err(_) => server_error("creación interrumpida"),
+        Ok(Ok(_)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_mkdir",
+                &audit_target,
+                "SUCCESS",
+                "",
+            )
+            .await;
+            axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
+                "Directorio creado",
+            ))
+            .into_response()
+        }
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_mkdir",
+                &audit_target,
+                "FAILED",
+                &error.to_string(),
+            )
+            .await;
+            error_response(error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_mkdir",
+                &audit_target,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("creación interrumpida")
+        }
     }
 }
 
 /// Renombra o mueve un elemento.
 pub async fn files_rename(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
+    headers: HeaderMap,
     axum::Json(body): axum::Json<RenameBody>,
 ) -> Response {
     let root = match file_root_for_async(&state, body.root.as_deref()).await {
@@ -95,23 +136,62 @@ pub async fn files_rename(
         (src_clean.to_string(), dest)
     };
 
+    let audit_target = format!("{from} -> {to}");
+    let actor = user.username().to_string();
     match state
         .run_system_blocking(move || root.rename(&from, &to))
         .await
     {
-        Ok(Ok(_)) => axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
-            "Elemento renombrado",
-        ))
-        .into_response(),
-        Ok(Err(error)) => error_response(error),
-        Err(_) => server_error("renombrado interrumpido"),
+        Ok(Ok(_)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_rename",
+                &audit_target,
+                "SUCCESS",
+                "",
+            )
+            .await;
+            axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
+                "Elemento renombrado",
+            ))
+            .into_response()
+        }
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_rename",
+                &audit_target,
+                "FAILED",
+                &error.to_string(),
+            )
+            .await;
+            error_response(error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_rename",
+                &audit_target,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("renombrado interrumpido")
+        }
     }
 }
 
 /// Crea un archivo vacío/inicial o carpeta según el payload del explorador.
 pub async fn files_create(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
+    headers: HeaderMap,
     axum::Json(body): axum::Json<CreateFileBody>,
 ) -> Response {
     let root = match file_root_for_async(&state, body.root.as_deref()).await {
@@ -119,15 +199,53 @@ pub async fn files_create(
         Err(response) => return *response,
     };
 
+    let actor = user.username().to_string();
     if body.name.trim().is_empty() {
         let path = body.path.trim().to_string();
+        let audit_target = path.clone();
         return match state.run_system_blocking(move || root.mkdir(&path)).await {
-            Ok(Ok(_)) => axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
-                "Directorio creado",
-            ))
-            .into_response(),
-            Ok(Err(error)) => error_response(error),
-            Err(_) => server_error("creación interrumpida"),
+            Ok(Ok(_)) => {
+                audit_ip(
+                    &state,
+                    &headers,
+                    &actor,
+                    "file_create",
+                    &audit_target,
+                    "SUCCESS",
+                    "carpeta",
+                )
+                .await;
+                axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
+                    "Directorio creado",
+                ))
+                .into_response()
+            }
+            Ok(Err(error)) => {
+                audit_ip(
+                    &state,
+                    &headers,
+                    &actor,
+                    "file_create",
+                    &audit_target,
+                    "FAILED",
+                    &error.to_string(),
+                )
+                .await;
+                error_response(error)
+            }
+            Err(_) => {
+                audit_ip(
+                    &state,
+                    &headers,
+                    &actor,
+                    "file_create",
+                    &audit_target,
+                    "FAILED",
+                    "interrumpido",
+                )
+                .await;
+                server_error("creación interrumpida")
+            }
         };
     }
 
@@ -156,20 +274,57 @@ pub async fn files_create(
         .await;
 
     match outcome {
-        Ok(Ok(bytes)) => axum::Json(ApiResponse::ok(
-            serde_json::json!({ "path": created, "bytes": bytes }),
-            "Elemento creado",
-        ))
-        .into_response(),
-        Ok(Err(error)) => error_response(error),
-        Err(_) => server_error("creación interrumpida"),
+        Ok(Ok(bytes)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_create",
+                &created,
+                "SUCCESS",
+                &format!("bytes={bytes}"),
+            )
+            .await;
+            axum::Json(ApiResponse::ok(
+                serde_json::json!({ "path": created, "bytes": bytes }),
+                "Elemento creado",
+            ))
+            .into_response()
+        }
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_create",
+                &created,
+                "FAILED",
+                &error.to_string(),
+            )
+            .await;
+            error_response(error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_create",
+                &created,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("creación interrumpida")
+        }
     }
 }
 
 /// Mueve un elemento entre directorios del explorador.
 pub async fn files_move(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
+    headers: HeaderMap,
     axum::Json(body): axum::Json<MoveBody>,
 ) -> Response {
     let root = match file_root_for_async(&state, body.root.as_deref()).await {
@@ -209,15 +364,53 @@ pub async fn files_move(
         (source, dest)
     };
 
+    let audit_target = format!("{from} -> {to}");
+    let actor = user.username().to_string();
     match state
         .run_system_blocking(move || root.rename(&from, &to))
         .await
     {
-        Ok(Ok(_)) => axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
-            "Elemento movido exitosamente",
-        ))
-        .into_response(),
-        Ok(Err(error)) => error_response(error),
-        Err(_) => server_error("movimiento interrumpido"),
+        Ok(Ok(_)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_move",
+                &audit_target,
+                "SUCCESS",
+                "",
+            )
+            .await;
+            axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
+                "Elemento movido exitosamente",
+            ))
+            .into_response()
+        }
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_move",
+                &audit_target,
+                "FAILED",
+                &error.to_string(),
+            )
+            .await;
+            error_response(error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_move",
+                &audit_target,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("movimiento interrumpido")
+        }
     }
 }
