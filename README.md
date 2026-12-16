@@ -8,69 +8,68 @@
 ![Samba 4](https://img.shields.io/badge/SMB-2.10..3.11%20%2B%20VFS-0078D6?style=for-the-badge&logo=windows&logoColor=white)
 ![Offline](https://img.shields.io/badge/Panel%20Web-100%25%20Offline-0F172A?style=for-the-badge)
 
-**Plataforma nativa en Rust sobre Debian 13 (`x86_64`) para servidores departamentales SMB/CIFS, centralización de respaldos deduplicados Windows/Linux y administración web sin dependencias en la nube.**
+**Servidor departamental de archivos SMB y central de copias de seguridad deduplicadas sobre Debian 13 (`x86_64`), pensado para redes cerradas sin nube y hardware sencillo.**
 
 </div>
 
 ---
 
-## Qué Resuelve
+## En pocas palabras
 
-- **Compartición de archivos para oficinas (+100 puestos):** Samba 4 optimizado (`SMB2_10`–`SMB3_11`, firma obligatoria, módulos VFS `acl_xattr`, `streams_xattr` y papelera `.recycle`) con ACLs POSIX heredables por grupo para evitar bloqueos en Excel/Office.
-- **Central de copias de seguridad multiplataforma:** respaldo automatizado de carpetas compartidas Windows (`mount.cifs` SMB 3.1.1 en solo lectura) y servidores Linux (`SSH` con `rsync -aAXH --numeric-ids`), staging atómico `.inprogress_*`, deduplicación por *hardlinks* (`--link-dest`) y *Golden Snapshots*.
-- **Operación 100% offline y consumo mínimo:** binario único `nas-web` (`axum` + SQLite WAL) detrás de Nginx TLS con visores locales de ofimática (`.xlsx`, `.docx`, `.pptx`) e inspector de comprimidos (`.rar` vía WASM local, `.zip`), terminal PTY por usuario (`tmux`), CLI unificado (`nas`), TUI (`nas-tui`) y orquestador multi-host (`nasctl`).
-- **Seguridad por mínimo privilegio:** el panel web corre como usuario sin privilegios (`nas-web`) delegando acciones privilegiadas a 7 helpers acotados en `sudoers`, con auditoría encadenada SHA-256 (`nas-audit`) y protección en código del disco del sistema operativo (`is_os_disk()`).
+Este proyecto convierte una instalación limpia de **Debian 13 Trixie** en un servidor NAS rápido, predecible y fácil de mantener, reemplazando viejos scripts frágiles por binarios nativos en **Rust**:
 
----
-
-## Arquitectura y Roles del Servidor
+* **Carpetas compartidas para oficinas (+100 equipos):** Samba 4 ajustado para Excel/Office (`SMB2_10`–`SMB3_11`, firma obligatoria, módulos VFS `acl_xattr`/`streams_xattr`/`recycle`) y permisos heredables por grupo para evitar archivos bloqueados.
+* **Respaldos sin duplicar espacio:** replica carpetas de Windows (`mount.cifs` solo lectura), servidores Linux (`SSH` + `rsync`) o rutas locales. Los archivos sin cambios se enlazan con `--link-dest` (ahorro típico >85%) y cada copia terminada se protege contra borrados accidentales (`chattr +i` / Btrfs `ro`).
+* **Panel web 100% offline y bajo consumo:** todo el panel (iconos, terminal PTY y visores locales de Excel, Word, PowerPoint, PDF, ZIP y RAR) vive dentro de `nas-web` sin pedir recursos a internet.
+* **Separación estricta de privilegios:** el panel web corre sin `root` (`nas-web`) y delega tareas administrativas en **10 subcomandos acotados** (`/usr/local/bin/nas helper <acción>`), dejando todo registrado en auditoría encadenada (`nas-audit`) y `auditd`.
 
 ![Arquitectura General del Sistema](./docs/assets/arquitectura_general.svg)
 
-El comando `nas deploy apply` adapta el almacenamiento (`/srv/nas`), los recursos compartidos y el mantenimiento automático a **3 roles**:
+---
 
-| Rol | Uso Principal | Filesystem por Defecto | Comportamiento Clave |
+## Los 3 Roles del Servidor
+
+Según la función de cada equipo en tu red, el asistente inicial adapta el formato de disco, Samba y las tareas automáticas:
+
+| Rol | Para qué sirve | Filesystem por defecto | Qué configura automáticamente |
 | :--- | :--- | :--- | :--- |
-| **`ARCHIVOS`** | NAS departamental (`SRV-NAS`) | **`ext4`** (admitido `--btrfs`) | Recursos visibles por departamento, ACLs `2770` heredables, papelera de red `.recycle` y montaje resiliente (`commit=5`, `errors=remount-ro`, `nofail`). |
-| **`BACKUP`** | Central de respaldos (`SRV-BKP`) | **`Btrfs`** (admitido `--ext4`) | Directorios `BACKUPS_HISTORICOS`, `BACKUPS_PERMANENTES` y `LOGS_BACKUP`, compresión `zstd:3`, *scrub* mensual anti *Bit Rot* y deduplicación `rsync --link-dest`. |
-| **`ARCHIVOS_BACKUP`** | Nodo híbrido unificado | **`Btrfs`** (admitido `--ext4`) | Combina compartición departamental y central de respaldos sobre el mismo servidor. |
+| **`ARCHIVOS`** | Servidor de carpetas para usuarios (`SRV-NAS`) | **`ext4`** *(admite `--btrfs`)* | Recursos compartidos `2770`, papelera `.recycle` con purga diaria (>15 días) y montaje resiliente (`commit=5,errors=remount-ro,nofail`). |
+| **`BACKUP`** | Central dedicada de copias (`SRV-BKP`) | **`Btrfs`** *(admite `--ext4`)* | Contenedores protegidos `BACKUPS_HISTORICOS`, `BACKUPS_PERMANENTES` y `LOGS_BACKUP`, compresión `zstd:3`, *scrub* mensual y deduplicación automática. Oculta "Redes compartidas" en la UI. |
+| **`ARCHIVOS_BACKUP`** | Nodo todo-en-uno para sedes pequeñas | **`Btrfs`** *(admite `--ext4`)* | Activa ambos mundos en el mismo servidor conservando el aislamiento de rutas protegidas. |
 
 ---
 
-## Requisitos de Infraestructura
+## Puesta en Marcha en 2 Pasos
 
-- **Sistema operativo:** instalación limpia de **Debian 13 (Trixie) `x86_64`** con acceso `root`/`sudo` y red LAN estable.
-- **Almacenamiento separado:** disco dedicado recomendado para `/srv/nas` (protegido contra formateos accidentales del disco raíz mediante `is_os_disk()`).
-- **Resiliencia eléctrica (crítico en hardware consumidor):** en producción sobre SSD/HDD de grado consumidor es **obligatorio contar con UPS/No-Break** (preferiblemente integrado con `nut` o `apcupsd`) y se recomienda RAID-1 o SSD con PLP (*Power Loss Protection*) para `/`, reduciendo el riesgo de corrupción FTL o bloqueo en solo lectura tras cortes de energía.
+> [!NOTE]
+> Solo necesitas **Debian 13 Trixie (`x86_64`)** recién instalado con acceso `sudo`/`root` y un disco adicional para los datos (`/dev/sdb`, `/dev/nvme1n1`, etc.). El código bloquea cualquier formateo accidental sobre el disco del sistema operativo (`is_os_disk()`).
 
----
-
-## Inicio Rápido
-
-### 1. Instalar la plataforma (`install.sh`)
+### 1. Instalar la plataforma
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ftole/nas_debian/main/install.sh | sudo bash
 ```
 
-O compilar desde código fuente en un repositorio local:
+Si prefieres compilar localmente desde un repositorio clonado:
 
 ```bash
 sudo bash install.sh --build-from-source
 ```
 
-### 2. Aprovisionar disco, rol y Samba (`nas deploy apply`)
+### 2. Aprovisionar disco, rol y Samba
 
 ```bash
-# Servidor departamental ARCHIVOS sobre disco dedicado /dev/sdb
+# Ejemplo A: servidor departamental ARCHIVOS (formatea /dev/sdb; exige --yes y --format-token)
 sudo nas deploy apply \
   --disk /dev/sdb \
   --role ARCHIVOS \
   --workgroup TEAM-JOFRATO \
   --netbios SRV-NAS \
-  --admin admin
+  --admin admin \
+  --format-token SI-FORMATEAR \
+  --yes
 
-# Central BACKUP en SSD reutilizando partición Btrfs existente (--keep-data)
+# Ejemplo B: central BACKUP en SSD reutilizando partición existente (--keep-data no formatea)
 sudo nas deploy apply \
   --disk /dev/sdb \
   --role BACKUP \
@@ -78,61 +77,50 @@ sudo nas deploy apply \
   --keep-data \
   --workgroup TEAM-JOFRATO \
   --netbios SRV-BKP \
-  --admin admin
+  --admin admin \
+  --yes
 ```
 
-Al terminar, accede a `https://<IP-del-servidor>` (si la contraseña inicial se autogenera, se muestra una única vez en consola y el archivo temporal `/etc/nas/.initial_admin_password` se elimina de inmediato). Los controles base (`UFW`, `fail2ban`, `unattended-upgrades`, exclusiones `AIDE` y máscara ACPI) se aplican automáticamente (`--safe-only`); revisa el endurecimiento bajo demanda de SSH (`--harden-ssh`) y base `AIDE` (`--init-aide`) en **[docs/manual.md](./docs/manual.md)**.
+Al terminar, entra a `https://<IP-del-servidor>`. Si la contraseña de `admin` se autogeneró, se imprime **una sola vez** en consola y su archivo temporal se borra al instante.
+
+> [!IMPORTANT]
+> **Requisito eléctrico en producción:** si usas discos de consumo (SSD SATA/NVMe sin protección contra pérdida de energía PLP), conecta un **UPS/No-Break** (integrable con `nut` desde el panel). Evita bloqueos del controlador en solo lectura tras un corte eléctrico.
 
 ---
 
-## Interfaces Disponibles
+## Interfaces de Administración
 
-| Interfaz | Comando / Acceso | Público Objetivo |
+| Herramienta | Cómo acceder | Cuándo usarla |
 | :--- | :--- | :--- |
-| **Panel Web Slate UI** | `https://<IP-del-servidor>` | Administración diaria, archivos Drag & Drop, visores ofimáticos offline, terminal PTY y respaldos. |
-| **CLI Unificado (`nas`)** | `nas <subcomando> [--json]` | Automatización, scripts y diagnóstico (`status`, `storage`, `backup`, `audit`, `update`, `deploy`). |
-| **Asistente Terminal** | `sudo nas-tui` | Operación visual interactiva por consola local o SSH. |
-| **Orquestador Multi-Host** | `nasctl --inventory inventory.yaml` | Ejecución remota controlada sobre flotas por SSH. |
+| **Panel Web** | `https://<IP-del-servidor>` | Gestión diaria, explorador con visores offline, respaldos, usuarios, discos y terminal web. |
+| **CLI (`nas`)** | `nas <subcomando> [--json]` | Diagnóstico rápido, automatización y tareas de mantenimiento (`status`, `diag`, `storage`, `backup`, `audit`, `update`). |
+| **Asistente visual (`nas-tui`)** | `sudo nas-tui` | Operación con teclado por consola local o SSH sin abrir navegador. |
+| **Flota remota (`nasctl`)** | `nasctl --inventory inventory.yaml` | Consultar o actualizar varios servidores por SSH al mismo tiempo. |
 
 ---
 
-## Seguridad, Madurez y Deuda Técnica
+## ¿Qué documento leer según lo que necesites?
 
-La plataforma utiliza Rust con `#![forbid(unsafe_code)]`, `CommandSpec` sin intérprete de shell, autenticación `PBKDF2-HMAC-SHA512`, tokens anti-CSRF `HMAC-SHA256`, rate limiting en SQLite y actualizaciones firmadas con `Ed25519`. Para transparencia operativa, consulta las brechas vigentes, bugs conocidos y plan de corrección en:
-- **[docs/seguridad.md](./docs/seguridad.md)** — Controles automatizados vs endurecimiento manual requerido.
-- **[docs/deuda_tecnica.md](./docs/deuda_tecnica.md)** — Auditoría código por código y estado de remediación (`v0.1.14`).
-
----
-
-## Documentación
-
-### Operación y Seguridad (Administradores)
-- **[Manual Operativo y Diagnóstico](./docs/manual.md)** — Instalación, administración por perfiles, mantenimiento, recuperación y matriz FMEA.
-- **[Seguridad y Endurecimiento](./docs/seguridad.md)** — Modelo de privilegios, checklist Debian 13, requisitos UPS/PLP y automatización proyectada.
-
-### Ingeniería y Desarrollo (Contribuidores)
-- **[Arquitectura del Sistema](./docs/arquitectura.md)** — Diseño de los 11 crates, `nas-web`, 7 helpers root y pipeline de respaldos.
-- **[Stack Tecnológico y Glosario](./docs/tecnologias.md)** — Tecnologías integradas, parámetros clave y glosario de siglas.
-- **[Laboratorio, CI y Releases](./docs/lab_y_desarrollo.md)** — Trabajo paralelo con `git worktree`, `scripts/deploy_local.sh`, puertas CI y releases `Ed25519`.
-- **[Diseño Operativo de Discos y Pools Btrfs](./docs/diseno_gestion_discos_y_pools.md)** — Lógica implementada de pools Btrfs (`single`/`raid1`), saneamiento `fstab` y protección *overmount*.
-- **[Contrato de Agentes y Desarrolladores](./AGENTS.md)** — Reglas de commits atómicos, protecciones de hardware y guardrails obligatorios.
-
-### Calidad, Histórico y Propuestas
-- **[Deuda Técnica Activa](./docs/deuda_tecnica.md)** — Hallazgos actuales código por código y olas de remediación.
-- **[Auditoría Base Histórica (`0f7a272`)](./docs/auditoria.md)** — Línea base histórica de la migración a Rust.
-- **[RFC: Propuesta UX de Usuarios](./docs/propuesta_ux_usuarios.md)** — Especificación conceptual de rediseño UX (pendiente de implementación).
+| Si quieres... | Entra aquí |
+| :--- | :--- |
+| **Instalar, operar, crear respaldos o resolver un fallo** | **[Manual Operativo](./docs/manual.md)** |
+| **Entender cómo funciona el sistema por dentro** | **[Arquitectura](./docs/arquitectura.md)** • **[Discos y Pools Btrfs](./docs/almacenamiento.md)** |
+| **Revisar cómo protegemos acceso, Samba, disco y actualizaciones** | **[Seguridad y Endurecimiento](./docs/seguridad.md)** |
+| **Consultar tecnologías usadas y glosario de siglas** | **[Stack Tecnológico](./docs/tecnologias.md)** |
+| **Compilar, desplegar cambios en vivo, correr CI o publicar release** | **[Laboratorio y Desarrollo](./docs/lab_y_desarrollo.md)** • **[Contrato `AGENTS.md`](./AGENTS.md)** |
+| **Ver qué mejoras estructurales siguen abiertas hoy** | **[Deuda Técnica Viva](./docs/deuda_tecnica.md)** |
 
 <details>
-<summary>Diagramas vectoriales incluidos en <code>docs/assets/</code></summary>
+<summary>Mapa de diagramas vectoriales en <code>docs/assets/</code></summary>
 
-- [arquitectura_general.svg](./docs/assets/arquitectura_general.svg) — Capas del sistema, frontera de privilegios y almacenamiento.
-- [workspace_crates.svg](./docs/assets/workspace_crates.svg) — Tabla visual del workspace Rust (11 crates).
-- [frontera_privilegios.svg](./docs/assets/frontera_privilegios.svg) — Flujo `nas-exec`/`sudo -n` y tabla de los 7 helpers root.
-- [roles_almacenamiento.svg](./docs/assets/roles_almacenamiento.svg) — Matriz comparativa de los 3 roles (`ARCHIVOS`, `BACKUP`, `ARCHIVOS_BACKUP`).
-- [modelo_seguridad.svg](./docs/assets/modelo_seguridad.svg) — Controles automáticos vs endurecimiento manual.
-- [flujo_backups.svg](./docs/assets/flujo_backups.svg) — Pipeline `stdin`, `flock`, umbral híbrido, staging y retención.
-- [flujo_autenticacion_y_privilegios.svg](./docs/assets/flujo_autenticacion_y_privilegios.svg) — Flujo HTTPS, `PBKDF2`/`CSRF`, `sudoers` y 7 helpers root.
-- [ciclo_release_y_actualizacion.svg](./docs/assets/ciclo_release_y_actualizacion.svg) — Puertas CI, firma `Ed25519`, slots A/B y rollback.
-- [entorno_lab_worktrees.svg](./docs/assets/entorno_lab_worktrees.svg) — Laboratorio multi-agente con `git worktree`.
+* [arquitectura_general.svg](./docs/assets/arquitectura_general.svg) — Visión general de capas, panel web, `nas helper` y discos.
+* [workspace_crates.svg](./docs/assets/workspace_crates.svg) — Cómo se relacionan los 11 crates del workspace Rust.
+* [frontera_privilegios.svg](./docs/assets/frontera_privilegios.svg) — Flujo `nas-exec` / `sudo -n` hacia los 10 subcomandos `nas helper`.
+* [roles_almacenamiento.svg](./docs/assets/roles_almacenamiento.svg) — Diferencias entre `ARCHIVOS`, `BACKUP` y `ARCHIVOS_BACKUP`.
+* [modelo_seguridad.svg](./docs/assets/modelo_seguridad.svg) — Controles automáticos de fábrica vs endurecimiento bajo demanda.
+* [flujo_backups.svg](./docs/assets/flujo_backups.svg) — Flujo completo de respaldos (`stdin`, `flock`, staging, retención y permanentes).
+* [flujo_autenticacion_y_privilegios.svg](./docs/assets/flujo_autenticacion_y_privilegios.svg) — Ciclo HTTP/CSRF/`PBKDF2` hasta `nas helper`.
+* [ciclo_release_y_actualizacion.svg](./docs/assets/ciclo_release_y_actualizacion.svg) — Puertas CI, firma `Ed25519` y actualización atómica A/B.
+* [entorno_lab_worktrees.svg](./docs/assets/entorno_lab_worktrees.svg) — Trabajo paralelo seguro con `git worktree`.
 
 </details>
