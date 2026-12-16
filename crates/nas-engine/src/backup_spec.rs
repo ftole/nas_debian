@@ -407,7 +407,10 @@ mod tests {
         ssh.path = "/var/www".into();
         ssh.user = "bk".into();
         assert_eq!(ssh.validate().expect("ssh"), Proto::Ssh);
-        assert!(ssh.render_runner(Proto::Ssh).contains("sshpass -e rsync"));
+        let rendered_ssh = ssh.render_runner(Proto::Ssh);
+        assert!(rendered_ssh.contains("sshpass -f \"$CRED\" rsync"));
+        assert!(!rendered_ssh.contains("SSHPASS"));
+        assert!(!rendered_ssh.contains("sshpass -e"));
 
         let mut local = cifs();
         local.proto = "local".into();
@@ -508,7 +511,9 @@ mod tests {
         assert!(runner.contains("KEY_FILE='/etc/backup-credentials/srv_ed25519.id_ed25519'"));
         assert!(runner.contains("ssh -i '$KEY_FILE' -p $SRC_PORT"));
         assert!(runner.contains("ssh -i /etc/backup-credentials/$TASK.id_ed25519 -p $SRC_PORT"));
-        assert!(runner.contains("sshpass -e rsync"));
+        assert!(runner.contains("sshpass -f \"$CRED\" rsync"));
+        assert!(!runner.contains("SSHPASS"));
+        assert!(!runner.contains("sshpass -e"));
 
         let mut bad_key = ssh_key_spec.clone();
         bad_key.ssh_key = Some("clave-invalida-demasiado-corta".into());
