@@ -82,13 +82,31 @@ async fn install_backup(
 
     match result {
         Ok(_) => {
+            let cache_id = id.clone();
+            let _ = state
+                .run_system_blocking(move || {
+                    crate::legacy::invalidate_task_storage_cache(&cache_id)
+                })
+                .await;
             audit_ip(&state, &headers, &actor, actor_action, &id, "SUCCESS", "").await;
             axum::Json(ApiResponse::<serde_json::Value>::ok_empty(format!(
                 "Tarea [{id}] programada"
             )))
             .into_response()
         }
-        Err(error) => server_error(&error),
+        Err(error) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                actor_action,
+                &id,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
     }
 }
 
@@ -326,6 +344,12 @@ pub async fn backup_delete(
 
     match result {
         Ok(_) => {
+            let cache_id = body.id.clone();
+            let _ = state
+                .run_system_blocking(move || {
+                    crate::legacy::invalidate_task_storage_cache(&cache_id)
+                })
+                .await;
             audit_ip(
                 &state,
                 &headers,
@@ -341,22 +365,55 @@ pub async fn backup_delete(
             ))
             .into_response()
         }
-        Err(error) => server_error(&error),
+        Err(error) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "backup_delete",
+                &body.id,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
     }
 }
 
 /// Prueba la conectividad del origen de una tarea.
 pub async fn backup_test(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    admin: AdminUser,
+    headers: HeaderMap,
     axum::Json(body): axum::Json<BackupTestBody>,
 ) -> Response {
     if !state.role.has_backups() {
         return forbidden("el rol ARCHIVOS no expone tareas de respaldo");
     }
+    let actor = admin.user().username().to_string();
+    let ip = super::common::extract_client_ip(&headers);
+    if super::common::is_rate_limited_db(&state, format!("backup_test:{ip}:{actor}"), 60, 10).await
+    {
+        audit_ip(
+            &state,
+            &headers,
+            &actor,
+            "backup_test",
+            &body.ip,
+            "DENIED",
+            "rate_limit",
+        )
+        .await;
+        return super::common::rate_limited_response(
+            60,
+            "demasiadas pruebas de conexión; espera un minuto",
+        );
+    }
 
     let proto = body.proto.clone();
     let host = body.ip.clone();
+    let audit_target = format!("{}://{}", body.proto, body.ip);
     let target = if body.proto == "cifs" {
         body.share.clone()
     } else {
@@ -381,12 +438,36 @@ pub async fn backup_test(
         .unwrap_or_else(|_| Err("prueba interrumpida".to_string()));
 
     match result {
-        Ok(output) => axum::Json(ApiResponse::ok(
-            serde_json::json!({ "output": output }),
-            "Conexión verificada",
-        ))
-        .into_response(),
-        Err(error) => server_error(&error),
+        Ok(output) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "backup_test",
+                &audit_target,
+                "SUCCESS",
+                "",
+            )
+            .await;
+            axum::Json(ApiResponse::ok(
+                serde_json::json!({ "output": output }),
+                "Conexión verificada",
+            ))
+            .into_response()
+        }
+        Err(error) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "backup_test",
+                &audit_target,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
     }
 }
 
