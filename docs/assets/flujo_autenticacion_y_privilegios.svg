@@ -45,7 +45,7 @@
     <text x="24" y="350" fill="#f8fafc" font-size="12" font-weight="700">Extractors de Autorización</text>
     <text x="24" y="367" fill="#94a3b8" font-size="10">• AuthenticatedUser (lectura/sesión)</text>
     <text x="24" y="384" fill="#94a3b8" font-size="10">• AdminUser (operaciones admin)</text>
-    <text x="24" y="401" fill="#fbbf24" font-size="10">• SuperAdminUser (/etc/nas/superadmin)</text>
+    <text x="24" y="401" fill="#fbbf24" font-size="10">• SuperAdminUser (SQLite / grp_superadmin)</text>
   </g>
 
   <line x1="308" y1="310" x2="338" y2="310" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)"/>
@@ -88,24 +88,24 @@
     <text x="16" y="28" fill="#34d399" font-size="11" font-weight="700" letter-spacing="1">3. HELPERS ROOT Y AUDITORÍA</text>
 
     <rect x="14" y="42" width="246" height="234" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1"/>
-    <text x="24" y="62" fill="#f8fafc" font-size="12" font-weight="700">7 Helpers en /usr/local/sbin/</text>
-    <text x="24" y="82" fill="#34d399" font-size="10">1. nas-samba-apply</text>
-    <text x="145" y="82" fill="#94a3b8" font-size="9.5">(testparm + smb.conf)</text>
-    <text x="24" y="102" fill="#34d399" font-size="10">2. nas-share-dir</text>
-    <text x="145" y="102" fill="#94a3b8" font-size="9.5">(mkdir/rm /srv/nas)</text>
-    <text x="24" y="122" fill="#34d399" font-size="10">3. nas-share-acl</text>
+    <text x="24" y="62" fill="#f8fafc" font-size="12" font-weight="700">nas helper (10 subcomandos)</text>
+    <text x="24" y="82" fill="#34d399" font-size="10">1. samba-apply</text>
+    <text x="145" y="82" fill="#94a3b8" font-size="9.5">(testparm + rename)</text>
+    <text x="24" y="102" fill="#34d399" font-size="10">2. share-dir</text>
+    <text x="145" y="102" fill="#94a3b8" font-size="9.5">(crea 2770 /srv/nas)</text>
+    <text x="24" y="122" fill="#34d399" font-size="10">3. share-acl</text>
     <text x="145" y="122" fill="#94a3b8" font-size="9.5">(2770 + setfacl)</text>
-    <text x="24" y="142" fill="#34d399" font-size="10">4. nas-accounts</text>
+    <text x="24" y="142" fill="#34d399" font-size="10">4. accounts</text>
     <text x="145" y="142" fill="#94a3b8" font-size="9.5">(usuarios/grupos OS)</text>
-    <text x="24" y="162" fill="#34d399" font-size="10">5. nas-backup-manage</text>
+    <text x="24" y="162" fill="#34d399" font-size="10">5. backup-manage</text>
     <text x="145" y="162" fill="#94a3b8" font-size="9.5">(cron + cred stdin)</text>
-    <text x="24" y="182" fill="#34d399" font-size="10">6. nas-terminal</text>
+    <text x="24" y="182" fill="#34d399" font-size="10">6. terminal</text>
     <text x="145" y="182" fill="#94a3b8" font-size="9.5">(sesiones PTY tmux)</text>
-    <text x="24" y="202" fill="#34d399" font-size="10">7. nas-storage-apply</text>
+    <text x="24" y="202" fill="#34d399" font-size="10">7. storage-apply</text>
     <text x="145" y="202" fill="#94a3b8" font-size="9.5">(parted/LVM/Btrfs)</text>
-    <text x="24" y="230" fill="#94a3b8" font-size="9.5">• Invocan internamente `nas helper ...`</text>
+    <text x="24" y="230" fill="#94a3b8" font-size="9.5">• + files-delete, purge-recycle, dedup</text>
     <text x="24" y="246" fill="#94a3b8" font-size="9.5">• Validan is_os_disk() y rutas /srv/nas</text>
-    <text x="24" y="262" fill="#38bdf8" font-size="9.5">• Sin paso de secretos por argv</text>
+    <text x="24" y="262" fill="#38bdf8" font-size="9.5">• Sin paso de secretos por argv ni env</text>
 
     <rect x="14" y="290" width="246" height="126" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1"/>
     <text x="24" y="310" fill="#f8fafc" font-size="12" font-weight="700">Registro Doble de Auditoría</text>
@@ -113,6 +113,6 @@
     <text x="24" y="345" fill="#94a3b8" font-size="10">• nas-audit: bitácora append-only con</text>
     <text x="24" y="361" fill="#94a3b8" font-size="10">  encadenamiento criptográfico SHA-256</text>
     <text x="24" y="378" fill="#a78bfa" font-size="10">• auditd kernel (sudoers, smb.conf, cred,</text>
-    <text x="24" y="394" fill="#a78bfa" font-size="10">  nas-terminal)</text>
+    <text x="24" y="394" fill="#a78bfa" font-size="10">  /usr/local/bin/nas y nas-terminal)</text>
   </g>
 </svg>
