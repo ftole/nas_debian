@@ -205,8 +205,25 @@ fn resolve_snapshot_dir(
     .join(id);
     let hist_repo = PathBuf::from(&task_info.dest_root).join(id);
 
-    let mut allowed_repos: Vec<PathBuf> = [perm_explicit, perm_derived, hist_repo]
+    let mut repo_candidates = vec![
+        perm_explicit,
+        perm_derived,
+        hist_repo,
+        PathBuf::from("/srv/nas/BACKUPS_PERMANENTES").join(id),
+    ];
+    if let Ok(units) = std::fs::read_dir("/srv/nas/unidades") {
+        for unit in units.flatten() {
+            repo_candidates.push(unit.path().join("BACKUPS_PERMANENTES").join(id));
+        }
+    }
+
+    let mut allowed_repos: Vec<PathBuf> = repo_candidates
         .into_iter()
+        .filter(|p| {
+            std::fs::symlink_metadata(p)
+                .map(|m| !m.file_type().is_symlink() && m.is_dir())
+                .unwrap_or(false)
+        })
         .filter_map(|p| std::fs::canonicalize(&p).ok())
         .collect();
     allowed_repos.sort();
