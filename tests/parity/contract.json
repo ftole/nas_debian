@@ -1019,6 +1019,7 @@
       "files-grid-container",
       "files-hidden-input",
       "files-normal-view",
+      "files-root-select",
       "files-sort-select",
       "files-status-selected",
       "files-status-size",
@@ -1380,6 +1381,7 @@
       "/api/files/create",
       "/api/files/delete",
       "/api/files/delete-privileged",
+      "/api/files/dir-sizes",
       "/api/files/download",
       "/api/files/list",
       "/api/files/mkdir",
@@ -1387,6 +1389,7 @@
       "/api/files/raw",
       "/api/files/rename",
       "/api/files/save",
+      "/api/files/search",
       "/api/files/trash",
       "/api/files/trash/delete",
       "/api/files/trash/empty",
@@ -1503,9 +1506,9 @@
   "counts": {
     "layout_ids": 547,
     "layout_classes": 159,
-    "app_ids": 486,
+    "app_ids": 487,
     "app_selectors": 46,
-    "app_endpoints": 91,
+    "app_endpoints": 93,
     "inline_handlers": 48
   }
 }
