@@ -340,6 +340,13 @@ async fn cabeceras_de_seguridad_presentes() {
 
     let headers = response.headers();
     assert!(headers.contains_key("content-security-policy"));
+    let csp = headers["content-security-policy"]
+        .to_str()
+        .expect("csp str");
+    assert!(csp.contains("'wasm-unsafe-eval'"), "csp: {csp}");
+    assert!(csp.contains("blob:"), "csp: {csp}");
+    assert!(csp.contains("frame-src 'self' blob:"), "csp: {csp}");
+    assert!(csp.contains("frame-ancestors 'self'"), "csp: {csp}");
     assert!(headers.contains_key("x-frame-options"));
     assert!(headers.contains_key("x-content-type-options"));
 }
