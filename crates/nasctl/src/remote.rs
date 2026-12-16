@@ -122,7 +122,11 @@ fn select_hosts(
         return Ok(hosts);
     }
 
-    let group = group.expect("selector validado");
+    let Some(group) = group else {
+        return Err(NasError::Invalid(
+            "indique exactamente un selector: --host, --group o --all".into(),
+        ));
+    };
     let selected: Vec<_> = hosts
         .into_iter()
         .filter(|resolved| resolved.group == group)
