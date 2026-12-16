@@ -137,22 +137,30 @@ pub fn visudo_ok(runner: &Runner, sudoers_path: &str) -> NasResult<bool> {
     Ok(output.is_success())
 }
 
-/// Escribe (o reemplaza) un archivo sudoers y lo valida con `visudo`.
+/// Escribe (o reemplaza) un archivo sudoers validándolo con `visudo` antes del reemplazo atómico.
 pub fn install_sudoers(runner: &Runner, content: &str, path: &str) -> NasResult<()> {
-    std::fs::write(path, content)
-        .map_err(|e| NasError::Denied(format!("no se pudo escribir {path}: {e}")))?;
-    let chmod = runner.run(
-        &CommandSpec::new("chmod")
-            .args(["0440", path])
-            .timeout(Duration::from_secs(15)),
-    )?;
-    if !chmod.is_success() {
+    let target = std::path::Path::new(path);
+    let parent = target
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("/etc/sudoers.d"));
+    let base = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("nas-sudoers");
+    let tmp =
+        crate::helpers::samba::create_unique_temp_in_dir(parent, base, content.as_bytes(), 0o440)?;
+    let tmp_str = tmp.to_string_lossy().to_string();
+    if let Err(e) = validate_visudo(runner, &tmp_str) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&tmp, target) {
+        let _ = std::fs::remove_file(&tmp);
         return Err(NasError::Denied(format!(
-            "no se pudo ajustar permisos de {path}: {}",
-            chmod.stderr.trim()
+            "no se pudo reemplazar atómicamente {path}: {e}"
         )));
     }
-    validate_visudo(runner, path)
+    Ok(())
 }
 
 #[cfg(test)]
