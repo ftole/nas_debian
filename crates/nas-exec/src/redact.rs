@@ -36,19 +36,24 @@ impl Redactor {
             }
         }
 
-        static SENSITIVE: OnceLock<Regex> = OnceLock::new();
+        static SENSITIVE: OnceLock<Option<Regex>> = OnceLock::new();
         let pattern = SENSITIVE.get_or_init(|| {
             Regex::new(
                 r"(?i)(password|passwd|contrasena|contraseña|token|secret|clave)\s*[=:]\s*\S+",
             )
-            .expect("regex de redacción válida")
+            .ok()
         });
 
-        pattern
-            .replace_all(&output, |caps: &regex::Captures<'_>| {
-                format!("{}=***", &caps[1])
-            })
-            .to_string()
+        if let Some(pattern) = pattern {
+            pattern
+                .replace_all(&output, |caps: &regex::Captures<'_>| {
+                    let key = caps.get(1).map_or("secret", |m| m.as_str());
+                    format!("{key}=***")
+                })
+                .to_string()
+        } else {
+            output
+        }
     }
 
     /// Indica si hay secretos registrados.
