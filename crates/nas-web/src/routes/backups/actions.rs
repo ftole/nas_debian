@@ -154,6 +154,9 @@ pub async fn backup_logs_id(
     axum::extract::Path(id): axum::extract::Path<String>,
     Query(query): Query<ExtQuery>,
 ) -> Response {
+    if !state.role.has_backups() {
+        return forbidden("el rol ARCHIVOS no expone tareas de respaldo");
+    }
     let Some(id) = backup_action_id(&id) else {
         return bad_request("identificador de tarea inválido");
     };
