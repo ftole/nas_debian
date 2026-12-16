@@ -225,7 +225,12 @@ pub async fn backup_freeze_id(
 
     match outcome {
         Ok(msg) => {
-            crate::legacy::invalidate_task_storage_cache(&id);
+            let cache_id = id.clone();
+            let _ = state
+                .run_system_blocking(move || {
+                    crate::legacy::invalidate_task_storage_cache(&cache_id)
+                })
+                .await;
             audit_ip(
                 &state,
                 &headers,
@@ -279,7 +284,12 @@ pub async fn backup_freeze(
 
     match outcome {
         Ok(msg) => {
-            crate::legacy::invalidate_task_storage_cache(&id);
+            let cache_id = id.clone();
+            let _ = state
+                .run_system_blocking(move || {
+                    crate::legacy::invalidate_task_storage_cache(&cache_id)
+                })
+                .await;
             audit_ip(
                 &state,
                 &headers,
@@ -387,7 +397,12 @@ pub async fn backup_permanent_delete(
 
     match outcome {
         Ok(msg) => {
-            crate::legacy::invalidate_task_storage_cache(&id);
+            let cache_id = id.clone();
+            let _ = state
+                .run_system_blocking(move || {
+                    crate::legacy::invalidate_task_storage_cache(&cache_id)
+                })
+                .await;
             audit_ip(
                 &state,
                 &headers,
