@@ -4,6 +4,7 @@
 //! en la base de datos con expiración. Las comparaciones de hash son de tiempo
 //! constante y la cookie es `HttpOnly`, `SameSite=Strict` y `Secure` por defecto.
 
+use hmac::digest::KeyInit;
 use hmac::{Hmac, Mac};
 use nas_core::{NasError, NasResult};
 use sha2::{Digest, Sha256, Sha512};
@@ -260,8 +261,16 @@ impl Auth {
     }
 
     fn hmac_hex(&self, message: &str) -> String {
-        let mut mac =
-            HmacSha256::new_from_slice(&self.csrf_secret).expect("HMAC admite claves de 32 bytes");
+        // RFC 2104 §2: claves > bloque se reducen con el hash; luego relleno con ceros.
+        // Con la clave ya normalizada al tamaño de bloque la construcción es infalible.
+        let mut key = [0u8; 64];
+        if self.csrf_secret.len() > key.len() {
+            let digest = Sha256::digest(self.csrf_secret);
+            key[..digest.len()].copy_from_slice(&digest);
+        } else {
+            key[..self.csrf_secret.len()].copy_from_slice(&self.csrf_secret);
+        }
+        let mut mac = <HmacSha256 as KeyInit>::new(&key.into());
         mac.update(message.as_bytes());
         hex::encode(mac.finalize().into_bytes())
     }
@@ -293,7 +302,16 @@ impl Auth {
 }
 
 fn pbkdf2_sha512(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 64] {
-    let prf = HmacSha512::new_from_slice(password).expect("HMAC admite cualquier tamaño de clave");
+    // RFC 2104 §2: claves > bloque (128 bytes en SHA-512) se reducen con el hash;
+    // luego relleno con ceros. Con la clave normalizada la construcción es infalible.
+    let mut key = [0u8; 128];
+    if password.len() > key.len() {
+        let digest = Sha512::digest(password);
+        key[..digest.len()].copy_from_slice(&digest);
+    } else {
+        key[..password.len()].copy_from_slice(password);
+    }
+    let prf = <HmacSha512 as KeyInit>::new(&key.into());
     let mut first = prf.clone();
     first.update(salt);
     first.update(&1u32.to_be_bytes());
@@ -347,6 +365,38 @@ mod tests {
     use super::Auth;
     use crate::db::Db;
     use sha2::{Digest, Sha256};
+
+    fn pbkdf2_referencia(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 64] {
+        use hmac::{Hmac, Mac};
+        let prf = Hmac::<sha2::Sha512>::new_from_slice(password).unwrap();
+        let mut first = prf.clone();
+        first.update(salt);
+        first.update(&1u32.to_be_bytes());
+        let mut u: [u8; 64] = first.finalize().into_bytes().into();
+        let mut dk = u;
+        for _ in 1..iterations {
+            let mut mac = prf.clone();
+            mac.update(&u);
+            u = mac.finalize().into_bytes().into();
+            for (d, b) in dk.iter_mut().zip(u.iter()) {
+                *d ^= *b;
+            }
+        }
+        dk
+    }
+
+    #[test]
+    fn pbkdf2_sin_expect_coincide_con_hmac_estandar_para_claves_cortas_y_largas() {
+        let salt = b"sal-de-prueba-16";
+        for len in [0usize, 1, 31, 127, 128, 129, 300] {
+            let password = vec![b'a'; len];
+            assert_eq!(
+                super::pbkdf2_sha512(&password, salt, 1_000),
+                pbkdf2_referencia(&password, salt, 1_000),
+                "longitud {len}"
+            );
+        }
+    }
 
     fn sha256_hex(value: &str) -> String {
         let mut hasher = Sha256::new();
