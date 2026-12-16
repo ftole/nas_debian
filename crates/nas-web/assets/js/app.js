@@ -86,10 +86,15 @@ function applyRoleUi() {
     const backupView = document.getElementById('view-backups');
     if (backupView) backupView.style.display = 'none';
   }
-  if (window.NAS_SERVER_ROLE === 'BACKUP' && AppState.files.root === 'nas') {
-    AppState.files.root = 'backups';
-    const rootSel = document.getElementById('files-root-select');
-    if (rootSel) rootSel.value = 'backups';
+  if (window.NAS_SERVER_ROLE === 'BACKUP') {
+    document.querySelectorAll('[data-view="shares"]').forEach(el => el.style.display = 'none');
+    const sharesView = document.getElementById('view-shares');
+    if (sharesView) sharesView.style.display = 'none';
+    if (AppState.files.root === 'nas') {
+      AppState.files.root = 'backups';
+      const rootSel = document.getElementById('files-root-select');
+      if (rootSel) rootSel.value = 'backups';
+    }
   }
 }
 
@@ -109,6 +114,10 @@ function switchView(viewName, updateHash = true) {
 
   // Si el servidor opera en rol ARCHIVOS, denegar acceso a backups
   if (window.NAS_SERVER_ROLE === 'ARCHIVOS' && viewName === 'backups') {
+    viewName = 'dashboard';
+  }
+  // Si el servidor opera en rol BACKUP, denegar acceso a shares
+  if (window.NAS_SERVER_ROLE === 'BACKUP' && viewName === 'shares') {
     viewName = 'dashboard';
   }
 
@@ -187,7 +196,9 @@ function switchView(viewName, updateHash = true) {
       break;
     case 'users':
       loadUsersAndGroups();
-      loadAccessMatrix();
+      if (window.NAS_SERVER_ROLE !== 'BACKUP') {
+        loadAccessMatrix();
+      }
       break;
     case 'services':
     case 'diagnostics':
@@ -556,7 +567,7 @@ function renderSystemBanners() {
             <strong>${escapeHtml(n.title)}:</strong> <span>${escapeHtml(n.message)}</span>
           </div>
         </div>
-        <button type="button" class="btn btn-secondary btn-xs" onclick="dismissBanner('${escapeHtml(n.id)}')" style="padding:2px 8px; font-size:11px;">Entendido</button>
+        <button type="button" class="btn btn-secondary btn-xs" data-banner-id="${escapeHtml(n.id)}" onclick="dismissBanner(this.dataset.bannerId)" style="padding:2px 8px; font-size:11px;">Entendido</button>
       </div>
     `;
   }).join('');
