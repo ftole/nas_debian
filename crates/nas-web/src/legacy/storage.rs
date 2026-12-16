@@ -133,6 +133,9 @@ fn load_persisted_cache_from_file(path: &Path) -> HashMap<String, TaskStorageSum
 }
 
 fn persist_cache_to_file(path: &Path, map: &HashMap<String, TaskStorageSummary>) {
+    static PERSIST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
     let Some(parent) = path.parent() else {
         return;
     };
@@ -140,9 +143,34 @@ fn persist_cache_to_file(path: &Path, map: &HashMap<String, TaskStorageSummary>)
     let Ok(json) = serde_json::to_string(map) else {
         return;
     };
-    let tmp = parent.join(format!(".backup_size_cache.tmp.{}", std::process::id()));
-    if std::fs::write(&tmp, json).is_ok() {
-        let _ = std::fs::rename(&tmp, path);
+    let _guard = PERSIST_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = parent.join(format!(
+        ".backup_size_cache.tmp.{}.{seq}",
+        std::process::id()
+    ));
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let Ok(mut file) = opts.open(&tmp) else {
+        return;
+    };
+    use std::io::Write;
+    if file.write_all(json.as_bytes()).is_err() {
+        drop(file);
+        let _ = std::fs::remove_file(&tmp);
+        return;
+    }
+    drop(file);
+    if std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
 }
 
