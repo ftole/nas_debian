@@ -1304,6 +1304,7 @@
       "usr-tab-count",
       "view-backups",
       "view-files",
+      "view-shares",
       "view-terminal",
       "welcome-unc-path",
       "welcome-user-info",
@@ -1506,7 +1507,7 @@
   "counts": {
     "layout_ids": 547,
     "layout_classes": 159,
-    "app_ids": 487,
+    "app_ids": 488,
     "app_selectors": 46,
     "app_endpoints": 93,
     "inline_handlers": 48
