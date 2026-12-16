@@ -195,8 +195,12 @@ async fn backups_requieren_rol_con_respaldos() {
     let (app, _dir) = app_with_fixtures(ServerRole::Arquivos, Some(("demo", LOCAL_RUNNER)));
     let cookie = cookie_for(&app).await;
 
-    for uri in ["http://x/api/backups", "http://x/api/backups/permanent"] {
-        let url = uri.split("x").nth(1).unwrap_or(uri);
+    for url in [
+        "/api/backups",
+        "/api/backups/permanent",
+        "/api/backups/running",
+        "/api/backups/demo/logs",
+    ] {
         let response = app
             .clone()
             .oneshot(get(url, &cookie))
@@ -208,6 +212,68 @@ async fn backups_requieren_rol_con_respaldos() {
             "rol ARCHIVOS no expone {url}"
         );
     }
+
+    for (url, body) in [
+        ("/api/backups/plan", r#"{"path":"demo"}"#),
+        ("/api/backups/run", r#"{"path":"demo","confirm":true}"#),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(post_json(url, &cookie, body))
+            .await
+            .expect("respuesta");
+        assert_eq!(
+            response.status(),
+            StatusCode::FORBIDDEN,
+            "rol ARCHIVOS no expone {url}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn logs_admin_y_system_exigen_rol_admin() {
+    let dir = temp_dir("web_sec_logs_operator");
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("operador", &sha256_hex("Secreta123"), "operator")
+        .expect("op");
+    db.upsert_user("admin", &sha256_hex("Secreta123"), "admin")
+        .expect("admin");
+    let auth = Auth::with_csrf_secret(db, 3600, false, [0x42u8; 32]);
+    let op_session = auth
+        .login("operador", "Secreta123", chrono::Utc::now().timestamp())
+        .expect("login op")
+        .expect("sesion op");
+    let admin_session = auth
+        .login("admin", "Secreta123", chrono::Utc::now().timestamp())
+        .expect("login admin")
+        .expect("sesion admin");
+    let op_cookie = format!("nas_session={op_session}");
+    let admin_cookie = format!("nas_session={admin_session}");
+    let app = router(AppState::new(auth, paths_for(&dir), ServerRole::Arquivos));
+
+    for url in ["/api/logs?source=admin", "/api/logs?source=system"] {
+        let resp_op = app
+            .clone()
+            .oneshot(get(url, &op_cookie))
+            .await
+            .expect("resp op");
+        assert_eq!(resp_op.status(), StatusCode::FORBIDDEN, "op en {url}");
+    }
+
+    let resp_op_backup = app
+        .clone()
+        .oneshot(get("/api/logs?source=backup", &op_cookie))
+        .await
+        .expect("resp op backup");
+    assert_eq!(resp_op_backup.status(), StatusCode::OK);
+
+    let resp_admin = app
+        .oneshot(get("/api/logs?source=admin", &admin_cookie))
+        .await
+        .expect("resp admin");
+    assert_eq!(resp_admin.status(), StatusCode::OK);
+
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
