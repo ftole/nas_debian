@@ -119,22 +119,13 @@ async fn usuarios_valida_nombres_y_privilegios() {
         .expect("respuesta");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
-    let response = app
-        .clone()
-        .oneshot(post_json("/api/groups", &cookie, r#"{"name":"ventas"}"#))
-        .await
-        .expect("respuesta");
-    assert_ne!(response.status(), StatusCode::BAD_REQUEST);
-
-    let response = app
-        .oneshot(post_json(
-            "/api/groups",
-            &cookie,
-            r#"{"name":"grp_ventas"}"#,
-        ))
-        .await
-        .expect("respuesta");
-    assert_ne!(response.status(), StatusCode::BAD_REQUEST);
+    // Nombres válidos NO se envían por HTTP: invocarían `sudo nas helper accounts
+    // create-group` y crearían un grupo POSIX real en el servidor activo. Se valida
+    // la regla de nombres de forma pura (sin tocar el host).
+    assert!(nas_engine::validation::is_valid_group_name("grp_ventas"));
+    assert!(!nas_engine::validation::is_valid_group_name("ventas"));
+    assert!(!nas_engine::validation::is_valid_group_name("grp_"));
+    assert!(!nas_engine::validation::is_valid_group_name("grp_Ventas"));
 }
 
 #[tokio::test]
