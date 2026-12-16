@@ -883,6 +883,7 @@
       "btn-folder-up",
       "btn-join-domain",
       "btn-logout",
+      "btn-new-file",
       "btn-new-folder",
       "btn-notifications",
       "btn-pptx-next",
@@ -1507,7 +1508,7 @@
   "counts": {
     "layout_ids": 547,
     "layout_classes": 159,
-    "app_ids": 488,
+    "app_ids": 489,
     "app_selectors": 46,
     "app_endpoints": 93,
     "inline_handlers": 48
