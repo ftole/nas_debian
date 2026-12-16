@@ -311,6 +311,16 @@ pub async fn user_create(
                             let _ = run_accounts(&["delete-user", &rollback_user], None);
                         })
                         .await;
+                    audit_ip(
+                        &state,
+                        &headers,
+                        &actor,
+                        "user_create",
+                        &body.username,
+                        "FAILED",
+                        "hash web no generado",
+                    )
+                    .await;
                     return server_error("no se pudo generar el hash de acceso web");
                 };
                 let role = if body.is_superadmin {
@@ -331,6 +341,16 @@ pub async fn user_create(
                             let _ = run_accounts(&["delete-user", &rollback_user], None);
                         })
                         .await;
+                    audit_ip(
+                        &state,
+                        &headers,
+                        &actor,
+                        "user_create",
+                        &body.username,
+                        "FAILED",
+                        "error SQLite al registrar acceso web",
+                    )
+                    .await;
                     return server_error(&format!(
                         "no se pudo registrar el acceso web en SQLite: {err}"
                     ));
@@ -348,7 +368,19 @@ pub async fn user_create(
             .await;
             axum::Json(ApiResponse::<serde_json::Value>::ok_empty("Usuario creado")).into_response()
         }
-        Err(error) => server_error(&error),
+        Err(error) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "user_create",
+                &body.username,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
     }
 }
 
@@ -494,6 +526,16 @@ pub async fn user_update(
                 })
                 .await;
             if let Err(err) = db_res {
+                audit_ip(
+                    &state,
+                    &headers,
+                    &actor,
+                    "user_update",
+                    &body.username,
+                    "FAILED",
+                    "error SQLite al actualizar acceso web",
+                )
+                .await;
                 return server_error(&format!(
                     "no se pudo actualizar el acceso web en SQLite: {err}"
                 ));
@@ -513,7 +555,19 @@ pub async fn user_update(
             ))
             .into_response()
         }
-        Err(error) => server_error(&error),
+        Err(error) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "user_update",
+                &body.username,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
     }
 }
 
@@ -573,7 +627,19 @@ pub async fn user_toggle(
             ))
             .into_response()
         }
-        Err(error) => server_error(&error),
+        Err(error) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "user_toggle",
+                &body.username,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
     }
 }
 
@@ -613,6 +679,16 @@ pub async fn user_delete(
         Ok(_) => {
             let uname = body.username.clone();
             if let Err(err) = state.run_db(move |db| db.delete_user(&uname)).await {
+                audit_ip(
+                    &state,
+                    &headers,
+                    &actor,
+                    "user_delete",
+                    &body.username,
+                    "FAILED",
+                    "cuenta eliminada; falló SQLite",
+                )
+                .await;
                 return server_error(&format!(
                     "cuenta eliminada del sistema, pero falló SQLite: {err}"
                 ));
@@ -632,7 +708,19 @@ pub async fn user_delete(
             ))
             .into_response()
         }
-        Err(error) => server_error(&error),
+        Err(error) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "user_delete",
+                &body.username,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
     }
 }
 
