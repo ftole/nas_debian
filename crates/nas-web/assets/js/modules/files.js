@@ -34,6 +34,12 @@ function getFileFormattedSize(item) {
     return formatBytesLocal(bytes);
   }
   if (item.is_dir) {
+    if (AppState.files.dirSizesLoading && !item.size_known) {
+      return 'Calculando...';
+    }
+    if (item.size_known) {
+      return '0 B';
+    }
     return '--';
   }
   if (item.size_formatted && item.size_formatted !== '--') {
@@ -43,14 +49,16 @@ function getFileFormattedSize(item) {
 }
 
 function isProtectedFilePath(path) {
-  if (!path && AppState.files?.root === 'backups') {
+  const root = AppState.files?.root;
+  if (!path && (root === 'backups' || root === 'permanent')) {
     return true;
   }
   if (!path) return false;
   const clean = String(path).replace(/\\/g, '/').replace(/^\/+/, '');
   const first = clean.split('/')[0];
   return (
-    AppState.files?.root === 'backups' ||
+    root === 'backups' ||
+    root === 'permanent' ||
     first === 'BACKUPS_HISTORICOS' ||
     first === 'BACKUPS_PERMANENTES' ||
     first === 'LOGS_BACKUP' ||
@@ -65,7 +73,7 @@ function canPrivilegedDeletePath(path) {
   const clean = String(path).replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
   const segs = clean.split('/').filter(s => s && s !== '.');
   if (segs.length === 0) return false;
-  if (AppState.files?.root === 'backups') {
+  if (AppState.files?.root === 'backups' || AppState.files?.root === 'permanent') {
     return true;
   }
   let sub = segs;
@@ -351,7 +359,10 @@ function updateFilesStatusBar() {
   });
 
   if (totalEl) {
-    if (AppState.files.filterQuery) {
+    if (AppState.files.searchMode) {
+      const truncNote = AppState.files.searchTruncated ? ' (primeros 200)' : '';
+      totalEl.textContent = `${items.length} coincidencia(s) globales${truncNote} (${foldersCount} carpetas, ${filesCount} archivos)`;
+    } else if (AppState.files.filterQuery) {
       totalEl.textContent = `${items.length} de ${allItems.length} elementos (${foldersCount} carpetas, ${filesCount} archivos)`;
     } else {
       totalEl.textContent = `${items.length} elemento(s) (${foldersCount} carpetas, ${filesCount} archivos)`;
@@ -380,7 +391,9 @@ function updateFilesStatusBar() {
   if (storageEl) {
     let rootName = 'Almacenamiento (/srv/nas)';
     if (AppState.files.root === 'backups') {
-      rootName = 'Backups (/srv/nas/BACKUPS_HISTORICOS)';
+      rootName = 'Backups Históricos (/srv/nas/BACKUPS_HISTORICOS)';
+    } else if (AppState.files.root === 'permanent') {
+      rootName = 'Backups Permanentes (/srv/nas/BACKUPS_PERMANENTES)';
     } else if (String(AppState.files.root || '').startsWith('unidades/')) {
       rootName = `Unidad (/srv/nas/${AppState.files.root})`;
     }
@@ -389,12 +402,73 @@ function updateFilesStatusBar() {
   }
 }
 
+let _fileSearchTimer = null;
+let _fileSearchAbort = null;
+
+function clearRecursiveFileSearch() {
+  if (_fileSearchTimer) {
+    clearTimeout(_fileSearchTimer);
+    _fileSearchTimer = null;
+  }
+  if (_fileSearchAbort) {
+    try { _fileSearchAbort.abort(); } catch (e) {}
+    _fileSearchAbort = null;
+  }
+  AppState.files.searchMode = false;
+  AppState.files.searchResults = null;
+  AppState.files.searchTruncated = false;
+}
+
 function filterCurrentFiles(query = null) {
   if (query === null) {
     query = document.getElementById('files-filter-input')?.value || '';
   }
-  AppState.files.filterQuery = String(query).toLowerCase().trim();
+  const clean = String(query).toLowerCase().trim();
+  AppState.files.filterQuery = clean;
+
+  if (!clean) {
+    clearRecursiveFileSearch();
+    applyFilesFilterAndSort();
+    return;
+  }
+
+  if (clean.length < 2) {
+    clearRecursiveFileSearch();
+    applyFilesFilterAndSort();
+    return;
+  }
+
+  // Filtrado inmediato en memoria mientras corre la búsqueda recursiva en backend
+  AppState.files.searchMode = false;
   applyFilesFilterAndSort();
+
+  if (_fileSearchTimer) clearTimeout(_fileSearchTimer);
+  _fileSearchTimer = setTimeout(async () => {
+    if (_fileSearchAbort) {
+      try { _fileSearchAbort.abort(); } catch (e) {}
+    }
+    const controller = new AbortController();
+    _fileSearchAbort = controller;
+
+    try {
+      const root = AppState.files.root || 'nas';
+      const path = AppState.files.currentPath || '';
+      const url = `/api/files/search?root=${encodeURIComponent(root)}&path=${encodeURIComponent(path)}&q=${encodeURIComponent(clean)}`;
+      const res = await fetch(url, { signal: controller.signal, credentials: 'same-origin' });
+      if (!res.ok) return;
+      const json = await res.json();
+      if (AppState.files.filterQuery !== clean) return;
+      const payload = json.data || json;
+      AppState.files.searchResults = Array.isArray(payload.items) ? payload.items : [];
+      AppState.files.searchTruncated = Boolean(payload.truncated);
+      AppState.files.searchMode = true;
+      applyFilesFilterAndSort();
+    } catch (e) {
+      if (e && e.name !== 'AbortError') {
+        console.warn('Error en búsqueda recursiva:', e);
+      }
+    }
+  }, 300);
 }
 
 function setFilesSort(sortKey) {
@@ -476,6 +550,13 @@ function sortFilesItems(items, sortKey = 'name_asc') {
 }
 
 function applyFilesFilterAndSort() {
+  if (AppState.files.searchMode && Array.isArray(AppState.files.searchResults)) {
+    const sorted = sortFilesItems(AppState.files.searchResults, AppState.files.sortKey || 'name_asc');
+    AppState.files.displayItems = sorted;
+    renderCurrentFiles();
+    return;
+  }
+
   let list = Array.isArray(AppState.files.items) ? [...AppState.files.items] : [];
   const q = (AppState.files.filterQuery || '').toLowerCase().trim();
   if (q) {
@@ -496,6 +577,8 @@ function copyItemUncPath(relPath) {
   let cur = String(relPath || '').replace(/^\/+|\/+$/g, '');
   if (AppState.files.root === 'backups') {
     cur = cur ? `BACKUPS_HISTORICOS\\${cur.replace(/\//g, '\\')}` : 'BACKUPS_HISTORICOS';
+  } else if (AppState.files.root === 'permanent') {
+    cur = cur ? `BACKUPS_PERMANENTES\\${cur.replace(/\//g, '\\')}` : 'BACKUPS_PERMANENTES';
   } else {
     cur = cur ? cur.replace(/\//g, '\\') : '';
   }
