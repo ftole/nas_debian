@@ -1,9 +1,5 @@
 //! Validadores compartidos y utilidades puras de bloques e identidad.
 
-use std::sync::OnceLock;
-
-use regex::Regex;
-
 /// Cuentas reservadas del sistema operativo que nunca pueden gestionarse desde el panel o Samba.
 pub const RESERVED_SYSTEM_USERS: &[&str] = &[
     "root",
@@ -101,30 +97,48 @@ pub fn is_reserved_system_user(name: &str) -> bool {
 
 /// Valida la sintaxis POSIX de un nombre de usuario (`^[a-z_][a-z0-9_-]{0,31}$`).
 pub fn is_valid_username_syntax(username: &str) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r"^[a-z_][a-z0-9_-]{0,31}$").expect("regex válido"));
-    re.is_match(username)
+    let bytes = username.as_bytes();
+    if bytes.is_empty() || bytes.len() > 32 {
+        return false;
+    }
+    let first = bytes[0];
+    if !(first.is_ascii_lowercase() || first == b'_') {
+        return false;
+    }
+    bytes[1..]
+        .iter()
+        .all(|&b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
 /// Valida si un nombre de grupo cumple la convención corporativa (`^grp_[a-z0-9_-]{1,28}$`).
 pub fn is_valid_group_name(group: &str) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r"^grp_[a-z0-9_-]{1,28}$").expect("regex válido"));
-    re.is_match(group)
+    let Some(rest) = group.strip_prefix("grp_") else {
+        return false;
+    };
+    !rest.is_empty()
+        && rest.len() <= 28
+        && rest
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
 /// Valida el nombre de un recurso compartido Samba (`^[A-Za-z0-9_-]{1,32}\$?$`).
 pub fn is_valid_share_name(name: &str) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9_-]{1,32}\$?$").expect("regex válido"));
-    re.is_match(name)
+    let core = name.strip_suffix('$').unwrap_or(name);
+    !core.is_empty()
+        && core.len() <= 32
+        && core
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 /// Valida el nombre de una unidad de almacenamiento adicional (`^[A-Za-z0-9_-]{1,32}$`).
 pub fn is_valid_unit_name(unit: &str) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9_-]{1,32}$").expect("regex válido"));
-    re.is_match(unit)
+    !unit.is_empty()
+        && unit.len() <= 32
+        && unit
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 #[cfg(test)]
