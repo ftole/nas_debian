@@ -43,6 +43,11 @@ fn sync_groups(
         if g.is_empty() {
             continue;
         }
+        if g == "grp_superadmin" {
+            return Err(NasError::Denied(
+                "el grupo grp_superadmin está protegido".into(),
+            ));
+        }
         if !is_valid_group(g) {
             return Err(NasError::Invalid(format!("grupo inválido: '{g}'")));
         }
@@ -91,6 +96,11 @@ pub fn create_user(runner: &Runner, args: &CreateUserArgs) -> NasResult<String> 
         ));
     }
     validate_password(&args.password)?;
+    if args.groups.iter().any(|g| g.trim() == "grp_superadmin") {
+        return Err(NasError::Denied(
+            "el grupo grp_superadmin está protegido".into(),
+        ));
+    }
 
     if let Ok(out) = runner.run(
         &CommandSpec::new("id")
