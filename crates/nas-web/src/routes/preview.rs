@@ -9,7 +9,7 @@ use serde::Deserialize;
 use crate::{
     extractors::AuthenticatedUser,
     routes::{
-        common::{error_response, server_error, ApiResponse, ExtQuery},
+        common::{audit_ip, error_response, server_error, ApiResponse, ExtQuery},
         files::{file_root_for_async, stream_resolved_file},
     },
     AppState,
@@ -108,9 +108,12 @@ pub async fn files_content(
 /// Guarda el contenido de un archivo.
 pub async fn files_save(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
+    headers: axum::http::HeaderMap,
     axum::Json(body): axum::Json<SaveBody>,
 ) -> Response {
+    let actor = user.username().to_string();
+    let audit_target = body.path.clone();
     let root = match file_root_for_async(&state, body.root.as_deref()).await {
         Ok(root) => root,
         Err(response) => return *response,
@@ -120,6 +123,16 @@ pub async fn files_save(
         .await
     {
         Ok(Ok(bytes)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_save",
+                &audit_target,
+                "SUCCESS",
+                &format!("bytes={bytes}"),
+            )
+            .await;
             let formatted = format_bytes_human(bytes);
             axum::Json(serde_json::json!({
                 "success": true,
@@ -132,8 +145,32 @@ pub async fn files_save(
             }))
             .into_response()
         }
-        Ok(Err(error)) => error_response(error),
-        Err(_) => server_error("guardado interrumpido"),
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_save",
+                &audit_target,
+                "FAILED",
+                &error.to_string(),
+            )
+            .await;
+            error_response(error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "file_save",
+                &audit_target,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("guardado interrumpido")
+        }
     }
 }
 
