@@ -133,9 +133,15 @@ pub fn plan_with_scope(purge_state: bool, os_scope: bool) -> UninstallPlan {
         steps.push(step(
             "retirar reglas udev de caché de escritura",
             &[
-                "sh",
-                "-c",
-                "rm -f /etc/udev/rules.d/65-nas-writecache-*.rules",
+                "find",
+                "/etc/udev/rules.d",
+                "-maxdepth",
+                "1",
+                "-type",
+                "f",
+                "-name",
+                "65-nas-writecache-*.rules",
+                "-delete",
             ],
             true,
         ));
@@ -154,7 +160,17 @@ pub fn plan_with_scope(purge_state: bool, os_scope: bool) -> UninstallPlan {
         ));
         steps.push(step(
             "retirar scrubs cron por unidad",
-            &["sh", "-c", "rm -f /etc/cron.d/nas-btrfs-scrub-unit-*"],
+            &[
+                "find",
+                "/etc/cron.d",
+                "-maxdepth",
+                "1",
+                "-type",
+                "f",
+                "-name",
+                "nas-btrfs-scrub-unit-*",
+                "-delete",
+            ],
             true,
         ));
         steps.push(step(
@@ -268,6 +284,11 @@ mod os_tests {
         assert!(paths.contains(&"sysctl".to_string()));
         assert!(paths.contains(&"augenrules".to_string()));
         assert!(paths.contains(&"auditd".to_string()));
+        for s in &plan.steps {
+            let bin = s.argv.first().map(String::as_str).unwrap_or("");
+            assert_ne!(bin, "sh", "paso '{}' no debe invocar sh", s.description);
+            assert_ne!(bin, "bash", "paso '{}' no debe invocar bash", s.description);
+        }
     }
 
     #[test]
