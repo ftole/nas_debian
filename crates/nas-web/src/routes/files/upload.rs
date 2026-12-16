@@ -11,7 +11,9 @@ use super::super::{file_root_for, file_root_for_async, MAX_UPLOAD_FILE_SIZE};
 use crate::{
     extractors::AuthenticatedUser,
     files::{free_and_total_bytes_at, sanitize_filename},
-    routes::common::{bad_request, error_response, random_hex, server_error, ApiResponse},
+    routes::common::{
+        audit_ip, bad_request, error_response, random_hex, server_error, ApiResponse,
+    },
     AppState,
 };
 
@@ -175,11 +177,42 @@ impl Drop for StagedCleanupGuard {
     }
 }
 
-/// Sube uno o varios archivos a un directorio, escribiendo por streaming.
+/// Sube uno o varios archivos a un directorio, escribiendo por streaming (con auditoría).
 pub async fn files_upload(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
     Query(query): Query<std::collections::HashMap<String, String>>,
+    headers: HeaderMap,
+    multipart: Multipart,
+) -> Response {
+    let actor = user.username().to_string();
+    let target = query.get("path").cloned().unwrap_or_default();
+    let audit_headers = headers.clone();
+    let response = files_upload_inner(state.clone(), query, headers, multipart).await;
+    let status = response.status();
+    let (result, detail) = if status.is_success() {
+        ("SUCCESS", format!("status={}", status.as_u16()))
+    } else if status == StatusCode::FORBIDDEN || status == StatusCode::TOO_MANY_REQUESTS {
+        ("DENIED", format!("status={}", status.as_u16()))
+    } else {
+        ("FAILED", format!("status={}", status.as_u16()))
+    };
+    audit_ip(
+        &state,
+        &audit_headers,
+        &actor,
+        "file_upload",
+        &target,
+        result,
+        &detail,
+    )
+    .await;
+    response
+}
+
+async fn files_upload_inner(
+    state: AppState,
+    query: std::collections::HashMap<String, String>,
     headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Response {
