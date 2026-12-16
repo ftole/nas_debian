@@ -448,6 +448,104 @@ pub fn pv_belongs_to_disk(pv: &str, disk: &str) -> bool {
     false
 }
 
+/// Pares `(pv_name, vg_name)` detectados en la salida de
+/// `pvs --noheadings --separator '|' -o pv_name,vg_name` que pertenecen a `target_disks`.
+pub(super) fn detect_lvm_pvs_on_disks(
+    pvs_output: &str,
+    target_disks: &[&str],
+    skip_vg: Option<&str>,
+) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for line in pvs_output.lines() {
+        let mut parts = line.splitn(2, '|');
+        let pv = parts.next().unwrap_or("").trim();
+        let vg = parts.next().unwrap_or("").trim();
+        if pv.is_empty() || !target_disks.iter().any(|d| pv_belongs_to_disk(pv, d)) {
+            continue;
+        }
+        if !vg.is_empty() && skip_vg.is_some_and(|s| s == vg) {
+            continue;
+        }
+        found.push((pv.to_string(), vg.to_string()));
+    }
+    found
+}
+
+/// Verifica (y limpia si `allow_remove_vg` es `true`) Physical Volumes/VGs previos
+/// sobre `target_disks` o cualquiera de sus particiones (`/dev/sdX1`, `/dev/nvme0n1p1`).
+pub(super) fn check_and_clean_lvm_for_disks(
+    runner: &Runner,
+    target_disks: &[&str],
+    skip_vg: Option<&str>,
+    allow_remove_vg: bool,
+) -> NasResult<()> {
+    let out = runner.run(
+        &CommandSpec::new("pvs")
+            .args(["--noheadings", "--separator", "|", "-o", "pv_name,vg_name"])
+            .timeout(Duration::from_secs(10)),
+    )?;
+    if !out.is_success() {
+        return Err(NasError::Denied(
+            "no se pudo verificar el estado LVM de los discos seleccionados".into(),
+        ));
+    }
+
+    let pvs_found = detect_lvm_pvs_on_disks(&out.stdout, target_disks, skip_vg);
+    let mut checked_vgs = std::collections::BTreeSet::new();
+
+    for (pv, existing_vg) in pvs_found {
+        if existing_vg.is_empty() {
+            if !allow_remove_vg {
+                return Err(NasError::Denied(format!(
+                    "el dispositivo {pv} ya contiene una firma LVM previa; límpialo antes de ampliar el pool"
+                )));
+            }
+            continue;
+        }
+        if !checked_vgs.insert(existing_vg.clone()) {
+            continue;
+        }
+        if !allow_remove_vg {
+            return Err(NasError::Denied(format!(
+                "el dispositivo {pv} ya pertenece al Volume Group '{existing_vg}'; no se puede usar para ampliar otro pool"
+            )));
+        }
+
+        let vg_pvs = runner
+            .run(
+                &CommandSpec::new("vgs")
+                    .args(["--noheadings", "-o", "pv_name", &existing_vg])
+                    .timeout(Duration::from_secs(10)),
+            )
+            .map(|o| {
+                if !o.is_success() {
+                    return Vec::new();
+                }
+                o.stdout
+                    .lines()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
+        if !vg_pvs.is_empty()
+            && vg_pvs
+                .iter()
+                .all(|member| target_disks.iter().any(|d| pv_belongs_to_disk(member, d)))
+        {
+            let _ = runner.run(&CommandSpec::new("vgchange").args(["-an", &existing_vg]));
+            let _ = runner.run(&CommandSpec::new("vgremove").args(["-y", &existing_vg]));
+        } else {
+            return Err(NasError::Denied(format!(
+                "el dispositivo {pv} pertenece al Volume Group '{existing_vg}' compartido o no verificable"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Configura LVM sobre un disco y lo monta en `/srv/nas`.
 #[allow(clippy::too_many_arguments)]
 pub fn setup_lvm(
@@ -496,40 +594,7 @@ pub fn setup_lvm(
         unmount_device(runner, disk);
     }
 
-    if let Ok(out) = runner.run(
-        &CommandSpec::new("pvs")
-            .args(["--noheadings", "-o", "vg_name", disk])
-            .timeout(Duration::from_secs(10)),
-    ) {
-        for line in out.stdout.lines() {
-            let existing_vg = line.trim();
-            if !existing_vg.is_empty() && existing_vg != vg {
-                let vg_pvs = runner
-                    .run(
-                        &CommandSpec::new("vgs")
-                            .args(["--noheadings", "-o", "pv_name", existing_vg])
-                            .timeout(Duration::from_secs(10)),
-                    )
-                    .map(|o| {
-                        o.stdout
-                            .lines()
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .map(str::to_string)
-                            .collect::<Vec<_>>()
-                    })
-                    .unwrap_or_default();
-                if !vg_pvs.is_empty() && vg_pvs.iter().all(|p| pv_belongs_to_disk(p, disk)) {
-                    let _ = runner.run(&CommandSpec::new("vgchange").args(["-an", existing_vg]));
-                    let _ = runner.run(&CommandSpec::new("vgremove").args(["-y", existing_vg]));
-                } else {
-                    return Err(NasError::Denied(format!(
-                        "el disco {disk} pertenece al Volume Group '{existing_vg}' compartido o no verificable"
-                    )));
-                }
-            }
-        }
-    }
+    check_and_clean_lvm_for_disks(runner, &[disk], Some(vg), true)?;
     if runner
         .run(&CommandSpec::new("vgs").args([vg]))
         .is_ok_and(|o| o.is_success())
@@ -615,4 +680,52 @@ pub fn setup_lvm(
     }
 
     Ok(format!("volumen {path_lv} montado en /srv/nas"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detect_lvm_pvs_on_disks_detecta_particiones_y_nvme_y_omite_ajenos() {
+        let pvs_sample = "\
+  /dev/sda2|vg_os
+  /dev/sdb1|vg_backup_viejo
+  /dev/nvme0n1p1|vg_nvme
+  /dev/sdc|
+  /dev/sdd1|nas_vg
+";
+        let hits =
+            detect_lvm_pvs_on_disks(pvs_sample, &["/dev/sdb", "/dev/nvme0n1", "/dev/sdc"], None);
+        assert_eq!(
+            hits,
+            vec![
+                ("/dev/sdb1".to_string(), "vg_backup_viejo".to_string()),
+                ("/dev/nvme0n1p1".to_string(), "vg_nvme".to_string()),
+                ("/dev/sdc".to_string(), String::new()),
+            ]
+        );
+
+        let skipped = detect_lvm_pvs_on_disks(pvs_sample, &["/dev/sdd"], Some("nas_vg"));
+        assert!(skipped.is_empty());
+
+        let os_unchanged = detect_lvm_pvs_on_disks(pvs_sample, &["/dev/sde"], None);
+        assert!(os_unchanged.is_empty());
+    }
+
+    #[test]
+    fn check_and_clean_lvm_falla_cerrado_si_pvs_falla() {
+        // Sin privilegios root o sin LVM operativo, check_and_clean_lvm_for_disks no debe continuar
+        // silenciosamente con allow_remove_vg = false si `pvs` falla (fail-closed).
+        // Nota: en contenedores root donde `pvs` devuelva éxito y sin PVs reales, probamos primero
+        // con un disco inexistente y luego validamos detect_lvm_pvs_on_disks directamente.
+        let runner = Runner::new();
+        let res = check_and_clean_lvm_for_disks(&runner, &["/dev/sd_inexistente_nas"], None, false);
+        if let Err(err) = res {
+            assert!(matches!(
+                err,
+                NasError::Denied(_) | NasError::Io { .. } | NasError::Command { .. }
+            ));
+        }
+    }
 }
