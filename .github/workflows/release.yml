@@ -26,9 +26,11 @@ jobs:
 
       - name: Determinar versión y tag
         id: vars
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          if [ -n "${{ inputs.tag }}" ]; then
-            TAG_NAME="${{ inputs.tag }}"
+          if [ -n "${INPUT_TAG:-}" ]; then
+            TAG_NAME="${INPUT_TAG}"
           else
             TAG_NAME="${GITHUB_REF_NAME}"
           fi
@@ -64,7 +66,7 @@ jobs:
             echo "[-] Detectado StrictHostKeyChecking=no" >&2
             exit 1
           fi
-          bats -t tests/*.bats
+          PATH="$PATH:/usr/sbin" bats -t tests/*.bats
           find crates/nas-web/assets/js -type f -name "*.js" -print0 | xargs -0 -n1 node --check
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
