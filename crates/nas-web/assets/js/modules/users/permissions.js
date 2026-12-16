@@ -15,6 +15,10 @@ function setPermTab(tab) {
 async function loadAccessMatrix() {
   const container = document.getElementById('perm-matrix-container');
   if (!container) return;
+  if (window.NAS_SERVER_ROLE === 'BACKUP') {
+    container.innerHTML = '<div style="padding:24px; text-align:center; color:var(--text-muted);"><p>El rol BACKUP no administra recursos compartidos Samba.</p></div>';
+    return;
+  }
   try {
     const res = await apiFetch('/api/shares/access');
     _permData = res.data || { shares: [], groups: [], users: [] };
