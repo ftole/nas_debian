@@ -225,6 +225,9 @@ function renderFileTable(items) {
     const isProtected = isProtectedFilePath(relPath) || isProtectedFilePath(AppState.files.currentPath);
     const fileSize = getFileFormattedSize(item);
     const tableSizeStr = fileSize || '0 B';
+    const ownerStr = escapeHtml(item.owner || 'sistemas');
+    const groupStr = escapeHtml(item.group || 'grp_samba');
+    const modStr = escapeHtml(item.modified_at || item.mtime || 'N/A');
 
     const previewAction = !isDir
       ? `<button type="button" class="btn btn-secondary btn-sm" onclick="handleTableRowAction(this, 'preview')" title="Previsualizar archivo"><svg class="icon"><use href="#icon-eye"></use></svg></button>`
