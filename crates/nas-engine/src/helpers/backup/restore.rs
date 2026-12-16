@@ -80,7 +80,7 @@ fn is_protected_restore_subpath(rel: &Path) -> bool {
     false
 }
 
-/// Valida un destino de restauración sin seguir symlinks fuera de `/srv/nas` o `/tmp`.
+/// Valida un destino de restauración sin seguir symlinks fuera de `/srv/nas`.
 fn resolve_safe_restore_target(target: &str) -> NasResult<PathBuf> {
     let value = target.trim();
     if value.is_empty()
@@ -90,15 +90,12 @@ fn resolve_safe_restore_target(target: &str) -> NasResult<PathBuf> {
     {
         return Err(NasError::Denied("destino de restauración inválido".into()));
     }
-    let (allowed_root, rest) = if let Some(r) = value.strip_prefix("/srv/nas/") {
-        (Path::new("/srv/nas"), r)
-    } else if let Some(r) = value.strip_prefix("/tmp/") {
-        (Path::new("/tmp"), r)
-    } else {
+    let Some(rest) = value.strip_prefix("/srv/nas/") else {
         return Err(NasError::Denied(
-            "el destino de restauración debe estar dentro de /srv/nas/ o /tmp/".into(),
+            "el destino de restauración debe estar dentro de /srv/nas/".into(),
         ));
     };
+    let allowed_root = Path::new("/srv/nas");
 
     let rest_trimmed = rest.trim_matches('/');
     if rest_trimmed.is_empty() {
@@ -153,7 +150,7 @@ fn resolve_safe_restore_target(target: &str) -> NasResult<PathBuf> {
         .map_err(|e| NasError::Denied(format!("destino de restauración inaccesible: {e}")))?;
     if !canon_existing.starts_with(&canon_root) {
         return Err(NasError::Denied(
-            "el destino de restauración escapa de /srv/nas o /tmp".into(),
+            "el destino de restauración escapa de /srv/nas".into(),
         ));
     }
 
@@ -163,7 +160,7 @@ fn resolve_safe_restore_target(target: &str) -> NasResult<PathBuf> {
     }
     if !resolved.starts_with(&canon_root) || resolved == canon_root {
         return Err(NasError::Denied(
-            "el destino de restauración escapa de /srv/nas o /tmp".into(),
+            "el destino de restauración escapa de /srv/nas".into(),
         ));
     }
 
@@ -172,7 +169,7 @@ fn resolve_safe_restore_target(target: &str) -> NasResult<PathBuf> {
         std::fs::canonicalize(&resolved).map_err(|e| NasError::Denied(e.to_string()))?;
     if !final_canon.starts_with(&canon_root) || final_canon == canon_root {
         return Err(NasError::Denied(
-            "el destino de restauración escapa de /srv/nas o /tmp".into(),
+            "el destino de restauración escapa de /srv/nas".into(),
         ));
     }
     if allowed_root == Path::new("/srv/nas") {
@@ -700,6 +697,7 @@ mod tests {
         )
         .is_err());
         assert!(resolve_safe_restore_target("/tmp").is_err());
+        assert!(resolve_safe_restore_target("/tmp/restore_target_prohibido").is_err());
         assert!(resolve_safe_restore_target("/srv/nas/BACKUPS_HISTORICOS/otro").is_err());
     }
 
