@@ -86,11 +86,63 @@ fn atomic_install_bytes(target: &Path, bytes: &[u8], mode: u32) -> NasResult<()>
     Ok(())
 }
 
+fn create_staged_root_temp(
+    target: &Path,
+    bytes: &[u8],
+    mode: u32,
+) -> NasResult<std::path::PathBuf> {
+    let parent = target.parent().unwrap_or_else(|| Path::new("/"));
+    let base = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("file");
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+
+    for attempt in 0..32u32 {
+        let candidate = parent.join(format!(".{base}.tmp.{pid}.{nanos}.{attempt}"));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(mode);
+        }
+        match opts.open(&candidate) {
+            Ok(mut f) => {
+                if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) {
+                    let _ = std::fs::remove_file(&candidate);
+                    return Err(NasError::Denied(format!(
+                        "fallo al escribir temporal de {}: {e}",
+                        target.display()
+                    )));
+                }
+                return Ok(candidate);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => {
+                return Err(NasError::Denied(format!(
+                    "no se pudo crear temporal atómico para {}: {e}",
+                    target.display()
+                )));
+            }
+        }
+    }
+    Err(NasError::Denied(format!(
+        "no se pudo reservar nombre temporal único para {}",
+        target.display()
+    )))
+}
+
 /// Aplica de forma atómica una configuración preparada en staging para Samba.
 ///
 /// Valida la ruta (prefijo `/var/lib/nas/staging/smbconf_`), ausencia de `..`,
-/// existencia del archivo, sintaxis con `testparm -s`, respaldo preventivo de
-/// `/etc/samba/smb.conf`, copia atómica y recarga de `smbd`.
+/// rechazo de symlinks y confinamiento `canonicalize`, copia a temporal `O_EXCL`
+/// en `/etc/samba/`, valida ese temporal con `testparm -s`, respalda
+/// `/etc/samba/smb.conf`, renombra atómicamente y recarga `smbd`.
 pub fn apply_staged_samba(runner: &Runner, staged: &Path) -> NasResult<String> {
     let path_str = staged.to_string_lossy();
     if !path_str.starts_with("/var/lib/nas/staging/smbconf_") || path_str.contains("..") {
@@ -98,50 +150,92 @@ pub fn apply_staged_samba(runner: &Runner, staged: &Path) -> NasResult<String> {
             "ruta no permitida para configuración staged: {path_str}"
         )));
     }
-    if !staged.exists() {
-        return Err(NasError::NotFound(format!(
-            "archivo staged no existe: {path_str}"
+    let meta = std::fs::symlink_metadata(staged)
+        .map_err(|_| NasError::NotFound(format!("archivo staged no existe: {path_str}")))?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(NasError::Denied(format!(
+            "configuración staged debe ser un archivo regular (symlinks rechazados): {path_str}"
+        )));
+    }
+    if meta.len() > 1024 * 1024 {
+        return Err(NasError::Invalid(
+            "configuración staged excede el tamaño máximo permitido (1 MiB)".into(),
+        ));
+    }
+
+    let canon_root = std::fs::canonicalize("/var/lib/nas/staging")
+        .map_err(|e| NasError::Denied(format!("no se pudo resolver staging de Samba: {e}")))?;
+    let canon_staged = std::fs::canonicalize(staged)
+        .map_err(|e| NasError::NotFound(format!("no se pudo resolver {path_str}: {e}")))?;
+    if !canon_staged.starts_with(&canon_root) {
+        return Err(NasError::Denied(format!(
+            "configuración staged escapa del directorio permitido: {path_str}"
         )));
     }
 
-    // 1. Validar sintaxis con testparm
+    let staged_bytes = std::fs::read(&canon_staged)
+        .map_err(|e| NasError::Denied(format!("no se pudo leer {path_str}: {e}")))?;
+
+    let current_conf = Path::new("/etc/samba/smb.conf");
+    let root_tmp = create_staged_root_temp(current_conf, &staged_bytes, 0o644)?;
+    let root_tmp_str = root_tmp.to_string_lossy().to_string();
+
+    // 1. Validar sintaxis con testparm sobre el temporal propiedad de root (sin TOCTOU)
     let test_out = runner.run(
         &CommandSpec::new("testparm")
-            .args(["-s", &path_str])
+            .args(["-s", &root_tmp_str])
             .timeout(Duration::from_secs(30)),
-    )?;
-    if !test_out.is_success() {
-        let err_msg = if test_out.stderr.is_empty() {
-            test_out.stdout
-        } else {
-            test_out.stderr
-        };
-        return Err(NasError::Invalid(format!(
-            "testparm rechazó la configuración: {err_msg}"
-        )));
+    );
+    match test_out {
+        Ok(out) if out.is_success() => {}
+        Ok(out) => {
+            let _ = std::fs::remove_file(&root_tmp);
+            let err_msg = if out.stderr.is_empty() {
+                out.stdout
+            } else {
+                out.stderr
+            };
+            return Err(NasError::Invalid(format!(
+                "testparm rechazó la configuración: {err_msg}"
+            )));
+        }
+        Err(err) => {
+            let _ = std::fs::remove_file(&root_tmp);
+            return Err(err);
+        }
     }
-
-    let staged_bytes = std::fs::read(staged)
-        .map_err(|e| NasError::Denied(format!("no se pudo leer {path_str}: {e}")))?;
 
     // 2. Respaldo preventivo del smb.conf actual (crítico: sin respaldo no se fija)
     let stamp = chrono::Local::now().format("%Y%m%d%H%M%S").to_string();
     let backup_path = format!("/etc/samba/smb.conf.bak.{stamp}");
-    let current_conf = Path::new("/etc/samba/smb.conf");
     let prev_bytes = if current_conf.exists() {
-        let existing = std::fs::read(current_conf).map_err(|e| {
-            NasError::Denied(format!("no se pudo leer /etc/samba/smb.conf actual: {e}"))
-        })?;
-        atomic_install_bytes(Path::new(&backup_path), &existing, 0o644)?;
+        let existing = match std::fs::read(current_conf) {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                let _ = std::fs::remove_file(&root_tmp);
+                return Err(NasError::Denied(format!(
+                    "no se pudo leer /etc/samba/smb.conf actual: {e}"
+                )));
+            }
+        };
+        if let Err(e) = atomic_install_bytes(Path::new(&backup_path), &existing, 0o644) {
+            let _ = std::fs::remove_file(&root_tmp);
+            return Err(e);
+        }
         Some(existing)
     } else {
         None
     };
 
-    // 3. Instalación atómica de la configuración validada (O_EXCL + fsync + rename)
-    atomic_install_bytes(current_conf, &staged_bytes, 0o644)?;
+    // 3. Instalación atómica de la configuración validada mediante rename
+    if let Err(e) = std::fs::rename(&root_tmp, current_conf) {
+        let _ = std::fs::remove_file(&root_tmp);
+        return Err(NasError::Denied(format!(
+            "no se pudo reemplazar /etc/samba/smb.conf: {e}"
+        )));
+    }
 
-    let _ = std::fs::remove_file(staged);
+    let _ = std::fs::remove_file(&canon_staged);
 
     // 4. Recarga de Samba con reversión automática si falla
     let reload = runner.run(
