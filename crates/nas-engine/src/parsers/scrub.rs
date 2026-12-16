@@ -1,8 +1,5 @@
 //! Parser de `btrfs scrub status`.
 
-use std::sync::OnceLock;
-
-use regex::Regex;
 use serde::Serialize;
 
 /// Estado de la auditoría criptográfica Btrfs.
@@ -26,38 +23,24 @@ pub struct ScrubStatus {
     pub summary: String,
 }
 
-fn patterns() -> &'static Patterns {
-    static CACHE: OnceLock<Patterns> = OnceLock::new();
-    CACHE.get_or_init(|| Patterns {
-        status: Regex::new(r"(?i)Status:\s+([A-Za-z ]+)").expect("regex de estado"),
-        duration: Regex::new(r"(?i)Duration:\s+([^\r\n]+)").expect("regex de duración"),
-        total: Regex::new(r"(?i)Total to scrub:\s+([^\r\n]+)").expect("regex de total"),
-        rate: Regex::new(r"(?i)Rate:\s+([^\r\n]+)").expect("regex de velocidad"),
-        errors: Regex::new(r"(?i)Error summary:\s+([^\r\n]+)").expect("regex de errores"),
-        eta: Regex::new(r"(?i)Time left:\s+([^\r\n]+)").expect("regex de tiempo restante"),
-    })
-}
-
-struct Patterns {
-    status: Regex,
-    duration: Regex,
-    total: Regex,
-    rate: Regex,
-    errors: Regex,
-    eta: Regex,
-}
-
-fn capture(regex: &Regex, text: &str) -> Option<String> {
-    regex
-        .captures(text)
-        .map(|caps| caps[1].trim().to_string())
-        .filter(|value| !value.is_empty())
+fn extract_field(text: &str, key: &str) -> Option<String> {
+    for line in text.lines() {
+        let Some((lhs, rhs)) = line.split_once(':') else {
+            continue;
+        };
+        if lhs.trim().eq_ignore_ascii_case(key) {
+            let val = rhs.trim();
+            if !val.is_empty() {
+                return Some(val.to_string());
+            }
+        }
+    }
+    None
 }
 
 /// Interpreta la salida de `btrfs scrub status /srv/nas`.
 pub fn parse_scrub_status(text: &str) -> ScrubStatus {
-    let re = patterns();
-    let raw_status = capture(&re.status, text).unwrap_or_else(|| "never run".to_string());
+    let raw_status = extract_field(text, "Status").unwrap_or_else(|| "never run".to_string());
     let normalized = raw_status.to_lowercase();
 
     let status = if normalized.contains("running") {
@@ -74,10 +57,11 @@ pub fn parse_scrub_status(text: &str) -> ScrubStatus {
     };
 
     let running = status == "running";
-    let duration = capture(&re.duration, text);
-    let rate = capture(&re.rate, text);
-    let errors = capture(&re.errors, text);
-    let time_left = capture(&re.eta, text);
+    let duration = extract_field(text, "Duration");
+    let total_to_scrub = extract_field(text, "Total to scrub");
+    let rate = extract_field(text, "Rate");
+    let errors = extract_field(text, "Error summary");
+    let time_left = extract_field(text, "Time left");
 
     let summary = if running {
         format!(
@@ -101,7 +85,7 @@ pub fn parse_scrub_status(text: &str) -> ScrubStatus {
         running,
         status,
         duration,
-        total_to_scrub: capture(&re.total, text),
+        total_to_scrub,
         rate,
         error_summary: errors,
         time_left,
