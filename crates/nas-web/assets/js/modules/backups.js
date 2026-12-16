@@ -95,24 +95,24 @@ function renderBackupsTable() {
       </td>
       <td style="text-align:right; white-space:nowrap;">
         ${t.running ? `
-          <button class="btn btn-secondary btn-sm" title="Detener respaldo en curso" style="color:var(--accent-danger);" onclick="stopBackupTask('${escapeHtml(t.id)}')">
+          <button class="btn btn-secondary btn-sm" title="Detener respaldo en curso" style="color:var(--accent-danger);" data-task-id="${escapeHtml(t.id)}" onclick="stopBackupTask(this.dataset.taskId)">
             <svg class="icon icon-sm" style="color:var(--accent-danger);"><use href="#icon-stop"></use></svg>
           </button>
         ` : `
-          <button class="btn btn-secondary btn-sm" title="Ejecutar ahora" onclick="runBackupTask('${escapeHtml(t.id)}')">
+          <button class="btn btn-secondary btn-sm" title="Ejecutar ahora" data-task-id="${escapeHtml(t.id)}" onclick="runBackupTask(this.dataset.taskId)">
             <svg class="icon icon-sm" style="color:var(--accent-success);"><use href="#icon-play"></use></svg>
           </button>
         `}
-        <button class="btn btn-secondary btn-sm" title="Congelar como permanente (Golden Snapshot)" style="color:var(--accent-warning);" onclick="openFreezeModal('${escapeHtml(t.id)}')">
+        <button class="btn btn-secondary btn-sm" title="Congelar como permanente (Golden Snapshot)" style="color:var(--accent-warning);" data-task-id="${escapeHtml(t.id)}" onclick="openFreezeModal(this.dataset.taskId)">
           <svg class="icon icon-sm" style="color:var(--accent-warning);"><use href="#icon-shield"></use></svg>
         </button>
-        <button class="btn btn-secondary btn-sm" title="Editar tarea" onclick="openEditBackup('${escapeHtml(t.id)}')">
+        <button class="btn btn-secondary btn-sm" title="Editar tarea" data-task-id="${escapeHtml(t.id)}" onclick="openEditBackup(this.dataset.taskId)">
           <svg class="icon icon-sm"><use href="#icon-edit"></use></svg>
         </button>
-        <button class="btn btn-secondary btn-sm" title="Ver bitácora" onclick="viewBackupLogs('${escapeHtml(t.id)}')">
+        <button class="btn btn-secondary btn-sm" title="Ver bitácora" data-task-id="${escapeHtml(t.id)}" onclick="viewBackupLogs(this.dataset.taskId)">
           <svg class="icon icon-sm"><use href="#icon-file"></use></svg>
         </button>
-        <button class="btn btn-secondary btn-sm" title="Eliminar tarea" style="color:var(--accent-danger);" onclick="deleteBackupTask('${escapeHtml(t.id)}')">
+        <button class="btn btn-secondary btn-sm" title="Eliminar tarea" style="color:var(--accent-danger);" data-task-id="${escapeHtml(t.id)}" onclick="deleteBackupTask(this.dataset.taskId)">
           <svg class="icon icon-sm"><use href="#icon-trash"></use></svg>
         </button>
       </td>
