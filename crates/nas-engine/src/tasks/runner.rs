@@ -88,6 +88,7 @@ impl BackupTask {
                 step.extend([
                     "rsync".into(),
                     "-aAXH".into(),
+                    "-s".into(),
                     "--numeric-ids".into(),
                     "--safe-links".into(),
                     "--timeout=300".into(),
