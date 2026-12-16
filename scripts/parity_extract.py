@@ -36,7 +36,6 @@ JS_ROOT = ASSETS / "js"
 ASSET_FILES = [
     "app.css",
     "login.css",
-    "icons.svg",
     "favicon.svg",
     "favicon.ico",
     "logo-iintec.svg",
