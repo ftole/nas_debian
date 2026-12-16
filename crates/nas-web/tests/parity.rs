@@ -48,7 +48,16 @@ fn contract() -> Value {
     serde_json::from_str(&text).expect("json")
 }
 
-fn app() -> Router {
+/// Directorio temporal con limpieza garantizada (RAII) incluso si la prueba falla.
+struct TempDir(std::path::PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn app() -> (Router, TempDir) {
     let dir = std::env::temp_dir().join(format!(
         "nas-parity-{}-{}",
         std::process::id(),
@@ -58,6 +67,7 @@ fn app() -> Router {
             .unwrap_or(0)
     ));
     std::fs::create_dir_all(&dir).expect("dir");
+    let guard = TempDir(dir.clone());
     let mut paths = NasPaths::development();
     paths.state_dir = dir.clone();
     paths.samba_conf = dir.join("smb.conf");
@@ -69,14 +79,15 @@ fn app() -> Router {
     let db = Db::in_memory().expect("db");
     db.upsert_user("admin", &hex("Secreta123"), "superadmin")
         .expect("usuario");
-    router(
+    let router = router(
         AppState::new(
             Auth::new(db, 3600, false),
             paths,
             ServerRole::ArquivosBackup,
         )
         .with_backup_dir(dir.join("bin")),
-    )
+    );
+    (router, guard)
 }
 
 fn hex(value: &str) -> String {
@@ -166,7 +177,7 @@ fn assert_ids(html: &str, section: &Value, label: &str) {
 async fn dashboard_preserva_ids_clases_y_globales() {
     let contract = contract();
     let layout = &contract["layout"];
-    let app = app();
+    let (app, _dir) = app();
     let session = cookie(&app).await;
     let response = get(&app, "/dashboard", &session).await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -221,7 +232,7 @@ async fn dashboard_preserva_ids_clases_y_globales() {
 #[tokio::test]
 async fn login_preserva_ids_y_formulario() {
     let contract = contract();
-    let app = app();
+    let (app, _dir) = app();
     let response = app
         .clone()
         .oneshot(
@@ -245,7 +256,7 @@ async fn login_preserva_ids_y_formulario() {
 #[tokio::test]
 async fn todos_los_identificadores_de_app_js_existen() {
     let contract = contract();
-    let app = app();
+    let (app, _dir) = app();
     let session = cookie(&app).await;
     let html = body_text(get(&app, "/dashboard", &session).await).await;
 
@@ -264,47 +275,52 @@ async fn todos_los_identificadores_de_app_js_existen() {
     );
 }
 
+/// Verifica que cada endpoint del contrato esté registrado (ruta + método) SIN ejecutar
+/// manejadores: las sondas van sin cookie de sesión, por lo que toda ruta protegida
+/// responde `401`/`403` antes de tocar el host (sin `update/run`, `trim`, GitHub, etc.).
 #[tokio::test]
 async fn endpoints_del_contrato_existen_y_no_son_501() {
     let list = std::fs::read_to_string(parity_dir().join("endpoints.txt")).expect("endpoints");
-    let app = app();
-    let session = cookie(&app).await;
+    let (app, _dir) = app();
 
-    async fn call(app: &Router, method: &str, path: &str, session: &str) -> (StatusCode, String) {
+    async fn call(app: &Router, method: &str, path: &str) -> StatusCode {
         let builder = Request::builder()
             .method(method)
             .uri(path)
-            .header("cookie", session)
             .header("content-type", "application/json");
-        let request = if method == "POST" {
-            builder.body(Body::from("{}")).expect("petición")
-        } else {
+        let request = if method == "GET" {
             builder.body(Body::empty()).expect("petición")
+        } else {
+            builder.body(Body::from("{}")).expect("petición")
         };
-        let response = app.clone().oneshot(request).await.expect("respuesta");
-        let status = response.status();
-        (status, body_text(response).await)
+        app.clone()
+            .oneshot(request)
+            .await
+            .expect("respuesta")
+            .status()
     }
 
     let mut failures = Vec::new();
     for path in list.lines().map(str::trim).filter(|line| !line.is_empty()) {
         let path = &path.replace(":id", "zzqa_probe");
-        let (mut status, mut body) = call(&app, "GET", path, &session).await;
-        if status == StatusCode::METHOD_NOT_ALLOWED || status == StatusCode::NOT_FOUND {
-            let (post_status, post_body) = call(&app, "POST", path, &session).await;
-            if post_status != StatusCode::NOT_FOUND && post_status != StatusCode::METHOD_NOT_ALLOWED
-            {
-                status = post_status;
-                body = post_body;
+        // Una ruta registrada responde distinto de 404/405 al menos para un método.
+        let mut registered = false;
+        let mut last = StatusCode::NOT_FOUND;
+        for method in ["GET", "POST", "PUT", "DELETE"] {
+            let status = call(&app, method, path).await;
+            last = status;
+            if status == StatusCode::NOT_IMPLEMENTED {
+                failures.push(format!("{path} {method} → {status}"));
+                registered = true;
+                break;
+            }
+            if status != StatusCode::NOT_FOUND && status != StatusCode::METHOD_NOT_ALLOWED {
+                registered = true;
+                break;
             }
         }
-        // Un 404 con cuerpo JSON proviene del manejador (p. ej. `lsblk` ausente en
-        // el host de pruebas), no de una ruta inexistente.
-        let from_handler = body.contains("\"success\"");
-        if status == StatusCode::NOT_IMPLEMENTED || status == StatusCode::METHOD_NOT_ALLOWED {
-            failures.push(format!("{path} → {status}"));
-        } else if status == StatusCode::NOT_FOUND && !from_handler {
-            failures.push(format!("{path} → ruta inexistente"));
+        if !registered {
+            failures.push(format!("{path} → ruta inexistente ({last})"));
         }
     }
 
