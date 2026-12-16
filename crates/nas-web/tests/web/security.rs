@@ -793,3 +793,66 @@ async fn admin_no_puede_escalar_a_superadmin_via_groups() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn admin_no_puede_modificar_grupos_maestros_ni_superadmin_en_users_groups() {
+    let dir = temp_dir("web_sec_users_groups");
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin_normal", &sha256_hex("Secreta123"), "admin")
+        .expect("admin");
+    db.upsert_user("super_objetivo", &sha256_hex("Secreta123"), "superadmin")
+        .expect("superadmin");
+    db.upsert_user("operador_obj", &sha256_hex("Secreta123"), "operator")
+        .expect("operador");
+
+    let auth = Auth::with_csrf_secret(db, 3600, false, [0x42u8; 32]);
+    let session = auth
+        .login("admin_normal", "Secreta123", chrono::Utc::now().timestamp())
+        .expect("login")
+        .expect("sesion");
+    let cookie = format!("nas_session={session}");
+    let csrf = auth.csrf_for_session(&session);
+    let app = router(AppState::new(auth, paths_for(&dir), ServerRole::Arquivos));
+
+    for grp in ["grp_superadmin", "grp_samba", "grp_web", "grp_backups"] {
+        let payload = format!(r#"{{"username":"operador_obj","group":"{grp}","action":"add"}}"#);
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/users/groups")
+            .header("cookie", &cookie)
+            .header("x-csrf-token", &csrf)
+            .header("content-type", "application/json")
+            .body(Body::from(payload))
+            .expect("req");
+        let resp = app.clone().oneshot(req).await.expect("resp");
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN, "grupo {grp}");
+    }
+
+    let super_req = Request::builder()
+        .method("POST")
+        .uri("/api/users/groups")
+        .header("cookie", &cookie)
+        .header("x-csrf-token", &csrf)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"{"username":"super_objetivo","group":"grp_almacen","action":"add"}"#,
+        ))
+        .expect("req");
+    let super_resp = app.clone().oneshot(super_req).await.expect("resp");
+    assert_eq!(super_resp.status(), StatusCode::FORBIDDEN);
+
+    let bad_action_req = Request::builder()
+        .method("POST")
+        .uri("/api/users/groups")
+        .header("cookie", &cookie)
+        .header("x-csrf-token", &csrf)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"{"username":"operador_obj","group":"grp_almacen","action":"toggle"}"#,
+        ))
+        .expect("req");
+    let bad_action_resp = app.oneshot(bad_action_req).await.expect("resp");
+    assert_eq!(bad_action_resp.status(), StatusCode::BAD_REQUEST);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
