@@ -162,7 +162,7 @@ impl AppState {
         F: FnOnce() -> T + Send + 'static,
         T: Send + 'static,
     {
-        let live = SystemResources::detect();
+        let live = tokio::task::spawn_blocking(SystemResources::detect).await?;
         self.run_heavy_blocking_with_resources(live, task).await
     }
 
