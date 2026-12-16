@@ -198,6 +198,11 @@ impl FileRoot {
         let (real_id, source) = self.resolve_trash_entry(id)?;
         let (_, fallback_name) = split_trash_name(&real_id);
         let meta = self.read_trash_meta_record(&real_id);
+        if meta.as_ref().is_some_and(|m| m.privileged) {
+            return Err(NasError::Denied(
+                "el elemento es privilegiado: restáuralo con credenciales root/sudo".into(),
+            ));
+        }
         let raw_name = meta
             .as_ref()
             .map(|m| m.filename.as_str())
@@ -292,6 +297,17 @@ impl FileRoot {
     /// Elimina definitivamente un elemento de la papelera.
     pub fn delete_trash(&self, id: &str) -> NasResult<()> {
         let (real_id, path) = self.resolve_trash_entry(id)?;
+        if let Some(m) = self.read_trash_meta_record(&real_id) {
+            if m.privileged
+                || (!m.original_path.is_empty()
+                    && self.is_protected_path(&m.original_path).is_some())
+            {
+                return Err(NasError::Denied(
+                    "el elemento es privilegiado o protegido: elimínalo con credenciales root/sudo"
+                        .into(),
+                ));
+            }
+        }
         let meta = std::fs::symlink_metadata(&path).map_err(|e| NasError::io(&path, e))?;
         let map_err = |e: std::io::Error| {
             if e.raw_os_error() == Some(1) {
