@@ -46,9 +46,9 @@
     <text x="34" y="79" fill="#10b981" font-size="9">NoNewPrivileges=no + CapabilityBoundingSet</text>
 
     <rect x="312" y="34" width="275" height="50" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1"/>
-    <text x="324" y="52" fill="#f8fafc" font-size="11.5" font-weight="600">Sudoers + 7 Helpers Root</text>
-    <text x="324" y="67" fill="#94a3b8" font-size="9.5">/etc/sudoers.d/nas-web-rust (visudo -c)</text>
-    <text x="324" y="79" fill="#10b981" font-size="9">install-spec por stdin (sin secretos en argv)</text>
+    <text x="324" y="52" fill="#f8fafc" font-size="11.5" font-weight="600">Sudoers + 10 nas helper</text>
+    <text x="324" y="67" fill="#94a3b8" font-size="9.5">/etc/sudoers.d/nas-web-rust (visudo -cf)</text>
+    <text x="324" y="79" fill="#10b981" font-size="9">Secretos por stdin / sshpass -f (sin argv)</text>
 
     <rect x="602" y="34" width="278" height="50" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1"/>
     <text x="614" y="52" fill="#f8fafc" font-size="11.5" font-weight="600">nas-exec Tipado Sin Shell</text>
@@ -70,12 +70,12 @@
     <rect x="312" y="34" width="275" height="50" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1"/>
     <text x="324" y="52" fill="#f8fafc" font-size="11.5" font-weight="600">Secretos y Conexiones Backup</text>
     <text x="324" y="67" fill="#94a3b8" font-size="9.5">/etc/backup-credentials/ (0600 root:root)</text>
-    <text x="324" y="79" fill="#a78bfa" font-size="9">known_hosts_backup (accept-new) • Staging atómico</text>
+    <text x="324" y="79" fill="#a78bfa" font-size="9">sshpass -f • accept-new • ZIP fuera de /tmp</text>
 
     <rect x="602" y="34" width="278" height="50" rx="5" fill="#0f172a" stroke="#334155" stroke-width="1"/>
     <text x="614" y="52" fill="#f8fafc" font-size="11.5" font-weight="600">nas-audit, auditd &amp; Ed25519</text>
     <text x="614" y="67" fill="#94a3b8" font-size="9.5">Cadena SHA-256 + auditd (nas.rules)</text>
-    <text x="614" y="79" fill="#a78bfa" font-size="9">Releases firmados Ed25519 (packaging/release.pub)</text>
+    <text x="614" y="79" fill="#a78bfa" font-size="9">Releases Ed25519 (/etc/nas/release.pub)</text>
   </g>
 
   <!-- Nivel 4: Endurecimiento Manual del Host Debian 13 -->
@@ -91,8 +91,8 @@
 
     <rect x="312" y="36" width="275" height="54" rx="5" fill="#0f172a" stroke="#475569" stroke-width="1"/>
     <text x="324" y="54" fill="#f8fafc" font-size="11.5" font-weight="600">fail2ban, AIDE y Parches OS</text>
-    <text x="324" y="69" fill="#94a3b8" font-size="9.5">fail2ban SSH/Nginx • unattended-upgrades</text>
-    <text x="324" y="82" fill="#fbbf24" font-size="9">aideinit + cron FIM • máscara sleep logind</text>
+    <text x="324" y="69" fill="#94a3b8" font-size="9.5">fail2ban [sshd] • unattended-upgrades</text>
+    <text x="324" y="82" fill="#fbbf24" font-size="9">exclusiones AIDE • máscara ACPI (systemd)</text>
 
     <rect x="602" y="36" width="278" height="54" rx="5" fill="#0f172a" stroke="#475569" stroke-width="1"/>
     <text x="614" y="54" fill="#f8fafc" font-size="11.5" font-weight="600">Controles Bajo Demanda / Prod.</text>
