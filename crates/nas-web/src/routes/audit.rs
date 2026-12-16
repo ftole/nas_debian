@@ -40,9 +40,30 @@ pub async fn audit_verify(
     _admin: crate::extractors::AdminUser,
     State(state): State<AppState>,
 ) -> Response {
+    enum VerifyOutcome {
+        Empty,
+        Verified(usize, String),
+        Corrupted(String, String),
+    }
+
     let audit_path = state.paths.audit_log();
-    if !audit_path.is_file() {
-        return axum::Json(ApiResponse::ok(
+    let audit_path_bg = audit_path.clone();
+    match state
+        .run_heavy_blocking(move || {
+            if !audit_path_bg.is_file() {
+                return VerifyOutcome::Empty;
+            }
+            let log = nas_audit::AuditLog::new(&audit_path_bg);
+            let verify_res = log.verify();
+            let last_hash = log.last_hash().unwrap_or_else(|_| "0".to_string());
+            match verify_res {
+                Ok(count) => VerifyOutcome::Verified(count, last_hash),
+                Err(err) => VerifyOutcome::Corrupted(err.to_string(), last_hash),
+            }
+        })
+        .await
+    {
+        Ok(VerifyOutcome::Empty) => axum::Json(ApiResponse::ok(
             serde_json::json!({
                 "valid": true,
                 "count": 0,
@@ -52,19 +73,8 @@ pub async fn audit_verify(
             }),
             "Cadena de auditoría verificada",
         ))
-        .into_response();
-    }
-
-    let log = nas_audit::AuditLog::new(&audit_path);
-    match state
-        .run_heavy_blocking(move || {
-            let verify_res = log.verify();
-            let last_hash = log.last_hash().unwrap_or_else(|_| "0".to_string());
-            (verify_res, last_hash)
-        })
-        .await
-    {
-        Ok((Ok(count), last_hash)) => axum::Json(ApiResponse::ok(
+        .into_response(),
+        Ok(VerifyOutcome::Verified(count, last_hash)) => axum::Json(ApiResponse::ok(
             serde_json::json!({
                 "valid": true,
                 "count": count,
@@ -76,7 +86,7 @@ pub async fn audit_verify(
             "Auditoría íntegra y verificada",
         ))
         .into_response(),
-        Ok((Err(err), last_hash)) => (
+        Ok(VerifyOutcome::Corrupted(err, last_hash)) => (
             StatusCode::OK,
             axum::Json(ApiResponse::ok(
                 serde_json::json!({
@@ -84,7 +94,7 @@ pub async fn audit_verify(
                     "count": 0,
                     "last_hash": last_hash,
                     "status": "CORRUPTED",
-                    "error": err.to_string(),
+                    "error": err,
                     "message": format!("Alerta: la integridad de la cadena de auditoría ha fallado: {err}"),
                     "path": audit_path.display().to_string(),
                 }),
