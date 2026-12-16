@@ -309,7 +309,7 @@ async fn security_headers(request: Request, next: Next) -> Response {
 
     set_default(
         "content-security-policy",
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'",
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; frame-src 'self' blob:; frame-ancestors 'self'",
     );
     set_default("x-frame-options", "SAMEORIGIN");
     set_default("x-content-type-options", "nosniff");
