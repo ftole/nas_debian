@@ -21,6 +21,7 @@
 /api/files/create
 /api/files/delete
 /api/files/delete-privileged
+/api/files/dir-sizes
 /api/files/download
 /api/files/list
 /api/files/mkdir
@@ -28,6 +29,7 @@
 /api/files/raw
 /api/files/rename
 /api/files/save
+/api/files/search
 /api/files/trash
 /api/files/trash/delete
 /api/files/trash/empty
