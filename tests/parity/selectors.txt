@@ -527,6 +527,7 @@ usr-kpi-total-desc
 usr-tab-count
 view-backups
 view-files
+view-shares
 view-terminal
 welcome-unc-path
 welcome-user-info
