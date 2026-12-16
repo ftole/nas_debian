@@ -24,16 +24,24 @@ use crate::{
 
 const PRIV_DEL_MAX_FAILURES: usize = 5;
 const PRIV_DEL_WINDOW: Duration = Duration::from_secs(300);
+const PRIV_DEL_MAX_KEYS: usize = 1024;
 
 fn priv_del_failures() -> &'static Mutex<HashMap<String, Vec<Instant>>> {
     static STORE: OnceLock<Mutex<HashMap<String, Vec<Instant>>>> = OnceLock::new();
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn priv_del_prune(map: &mut HashMap<String, Vec<Instant>>, now: Instant) {
+    map.retain(|_, list| {
+        list.retain(|&t| now.duration_since(t) < PRIV_DEL_WINDOW);
+        !list.is_empty()
+    });
+}
+
 fn priv_del_retry_after(key: &str, now: Instant) -> Option<u64> {
     let mut guard = priv_del_failures().lock().ok()?;
-    let list = guard.get_mut(key)?;
-    list.retain(|&t| now.duration_since(t) < PRIV_DEL_WINDOW);
+    priv_del_prune(&mut guard, now);
+    let list = guard.get(key)?;
     if list.len() >= PRIV_DEL_MAX_FAILURES {
         let oldest = list.first().copied().unwrap_or(now);
         let rem = PRIV_DEL_WINDOW
@@ -46,11 +54,23 @@ fn priv_del_retry_after(key: &str, now: Instant) -> Option<u64> {
     }
 }
 
+fn priv_del_record_in(map: &mut HashMap<String, Vec<Instant>>, key: &str, now: Instant) {
+    priv_del_prune(map, now);
+    if !map.contains_key(key) && map.len() >= PRIV_DEL_MAX_KEYS {
+        let oldest_key = map
+            .iter()
+            .min_by_key(|(_, list)| list.last().copied())
+            .map(|(k, _)| k.clone());
+        if let Some(k) = oldest_key {
+            map.remove(&k);
+        }
+    }
+    map.entry(key.to_string()).or_default().push(now);
+}
+
 fn priv_del_record_failure(key: &str, now: Instant) {
     if let Ok(mut guard) = priv_del_failures().lock() {
-        let list = guard.entry(key.to_string()).or_default();
-        list.retain(|&t| now.duration_since(t) < PRIV_DEL_WINDOW);
-        list.push(now);
+        priv_del_record_in(&mut guard, key, now);
     }
 }
 
@@ -121,6 +141,16 @@ pub async fn files_delete(
     axum::Json(body): axum::Json<DeleteBody>,
 ) -> Response {
     if body.permanent && !user.is_admin() {
+        audit_ip(
+            &state,
+            &headers,
+            user.username(),
+            "file_delete_permanent",
+            &body.path,
+            "DENIED",
+            "requiere administrador",
+        )
+        .await;
         return forbidden("se requieren privilegios de administrador");
     }
     let root = match file_root_for_async(&state, body.root.as_deref()).await {
@@ -174,8 +204,42 @@ pub async fn files_delete(
             ))
             .into_response()
         }
-        Ok(Err(error)) => error_response(error),
-        Err(_) => server_error("borrado interrumpido"),
+        Ok(Err(error)) => {
+            let action = if permanent {
+                "file_delete_permanent"
+            } else {
+                "file_delete"
+            };
+            audit_ip(
+                &state,
+                &headers,
+                user.username(),
+                action,
+                &audit_path,
+                "FAILED",
+                &error.to_string(),
+            )
+            .await;
+            error_response(error)
+        }
+        Err(_) => {
+            let action = if permanent {
+                "file_delete_permanent"
+            } else {
+                "file_delete"
+            };
+            audit_ip(
+                &state,
+                &headers,
+                user.username(),
+                action,
+                &audit_path,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("borrado interrumpido")
+        }
     }
 }
 
@@ -207,9 +271,12 @@ pub async fn files_trash(
 /// Restaura un elemento de la papelera.
 pub async fn trash_restore(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
+    headers: HeaderMap,
     axum::Json(body): axum::Json<TrashBody>,
 ) -> Response {
+    let actor = user.username().to_string();
+    let audit_id = body.id.clone();
     let root = match file_root_for_async(&state, body.root.as_deref()).await {
         Ok(root) => root,
         Err(response) => return *response,
@@ -218,22 +285,61 @@ pub async fn trash_restore(
         .run_system_blocking(move || root.restore_trash(&body.id))
         .await
     {
-        Ok(Ok(name)) => axum::Json(ApiResponse::ok(
-            serde_json::json!({ "restored": name }),
-            "Elemento restaurado",
-        ))
-        .into_response(),
-        Ok(Err(error)) => error_response(error),
-        Err(_) => server_error("restauración interrumpida"),
+        Ok(Ok(name)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_restore",
+                &audit_id,
+                "SUCCESS",
+                "",
+            )
+            .await;
+            axum::Json(ApiResponse::ok(
+                serde_json::json!({ "restored": name }),
+                "Elemento restaurado",
+            ))
+            .into_response()
+        }
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_restore",
+                &audit_id,
+                "FAILED",
+                &error.to_string(),
+            )
+            .await;
+            error_response(error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_restore",
+                &audit_id,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("restauración interrumpida")
+        }
     }
 }
 
 /// Elimina definitivamente un elemento de la papelera.
 pub async fn trash_delete(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    admin: AdminUser,
+    headers: HeaderMap,
     axum::Json(body): axum::Json<TrashBody>,
 ) -> Response {
+    let actor = admin.username().to_string();
+    let audit_id = body.id.clone();
     let root = match file_root_for_async(&state, body.root.as_deref()).await {
         Ok(root) => root,
         Err(response) => return *response,
@@ -242,21 +348,59 @@ pub async fn trash_delete(
         .run_system_blocking(move || root.delete_trash(&body.id))
         .await
     {
-        Ok(Ok(())) => axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
-            "Elemento eliminado",
-        ))
-        .into_response(),
-        Ok(Err(error)) => error_response(error),
-        Err(_) => server_error("borrado interrumpido"),
+        Ok(Ok(())) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_delete",
+                &audit_id,
+                "SUCCESS",
+                "",
+            )
+            .await;
+            axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
+                "Elemento eliminado",
+            ))
+            .into_response()
+        }
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_delete",
+                &audit_id,
+                "FAILED",
+                &error.to_string(),
+            )
+            .await;
+            error_response(error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_delete",
+                &audit_id,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("borrado interrumpido")
+        }
     }
 }
 
 /// Vacía la papelera.
 pub async fn trash_empty(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    admin: AdminUser,
+    headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
+    let actor = admin.username().to_string();
     let trash_body: Option<TrashBody> = if body.is_empty() {
         None
     } else {
@@ -279,6 +423,16 @@ pub async fn trash_empty(
             } else {
                 "Papelera vaciada".to_string()
             };
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_empty",
+                "trash",
+                "SUCCESS",
+                &format!("removed={removed} skipped_privileged={skipped_privileged}"),
+            )
+            .await;
             axum::Json(ApiResponse::ok(
                 serde_json::json!({
                     "removed": removed,
@@ -288,17 +442,43 @@ pub async fn trash_empty(
             ))
             .into_response()
         }
-        Ok(Err(error)) => error_response(error),
-        Err(_) => server_error("vaciado interrumpido"),
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_empty",
+                "trash",
+                "FAILED",
+                &error.to_string(),
+            )
+            .await;
+            error_response(error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_empty",
+                "trash",
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("vaciado interrumpido")
+        }
     }
 }
 
 /// Restaura todos los elementos de la papelera.
 pub async fn trash_restore_all(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
+    headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
+    let actor = user.username().to_string();
     let trash_body: Option<TrashBody> = if body.is_empty() {
         None
     } else {
@@ -335,6 +515,16 @@ pub async fn trash_restore_all(
             } else {
                 "Papelera restaurada".to_string()
             };
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_restore_all",
+                "trash",
+                "SUCCESS",
+                &format!("restored={restored} skipped_privileged={skipped_privileged}"),
+            )
+            .await;
             axum::Json(ApiResponse::ok(
                 serde_json::json!({
                     "restored": restored,
@@ -344,8 +534,32 @@ pub async fn trash_restore_all(
             ))
             .into_response()
         }
-        Ok(Err(error)) => error_response(error),
-        Err(_) => server_error("restauración interrumpida"),
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_restore_all",
+                "trash",
+                "FAILED",
+                &error.to_string(),
+            )
+            .await;
+            error_response(error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "trash_restore_all",
+                "trash",
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("restauración interrumpida")
+        }
     }
 }
 
@@ -447,6 +661,16 @@ pub async fn files_delete_privileged(
     let rate_key = format!("{ip}:{}", admin.username());
     let now = Instant::now();
     if let Some(retry_after) = priv_del_retry_after(&rate_key, now) {
+        audit_ip(
+            &state,
+            &headers,
+            admin.username(),
+            "file_delete_privileged",
+            "-",
+            "DENIED",
+            "rate_limit",
+        )
+        .await;
         let mut resp = (
             StatusCode::TOO_MANY_REQUESTS,
             axum::Json(ApiResponse::<serde_json::Value>::error(format!(
@@ -578,6 +802,16 @@ pub async fn files_delete_privileged(
         }
         Err(_) => {
             priv_del_record_failure(&rate_key, Instant::now());
+            audit_ip(
+                &state,
+                &headers,
+                admin.username(),
+                audit_action,
+                &rel_path,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
             server_error("eliminación privilegiada interrumpida")
         }
     }
@@ -594,6 +828,16 @@ pub async fn files_trash_privileged(
     let rate_key = format!("{ip}:{}", admin.username());
     let now = Instant::now();
     if let Some(retry_after) = priv_del_retry_after(&rate_key, now) {
+        audit_ip(
+            &state,
+            &headers,
+            admin.username(),
+            "trash_privileged",
+            "-",
+            "DENIED",
+            "rate_limit",
+        )
+        .await;
         let mut resp = (
             StatusCode::TOO_MANY_REQUESTS,
             axum::Json(ApiResponse::<serde_json::Value>::error(format!(
@@ -710,6 +954,16 @@ pub async fn files_trash_privileged(
         }
         Err(_) => {
             priv_del_record_failure(&rate_key, Instant::now());
+            audit_ip(
+                &state,
+                &headers,
+                admin.username(),
+                audit_action,
+                &audit_target,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
             server_error("operación privilegiada en papelera interrumpida")
         }
     }
@@ -748,5 +1002,19 @@ mod tests {
         assert!(priv_del_retry_after(key, now).is_some());
         priv_del_clear(key);
         assert!(priv_del_retry_after(key, now).is_none());
+    }
+
+    #[test]
+    fn rate_limit_borrado_privilegiado_acota_numero_de_claves() {
+        let now = Instant::now();
+        let mut map = HashMap::new();
+        for i in 0..(PRIV_DEL_MAX_KEYS + 50) {
+            priv_del_record_in(&mut map, &format!("10.0.0.1:cap_test_{i}"), now);
+        }
+        assert!(
+            map.len() <= PRIV_DEL_MAX_KEYS,
+            "mapa sin acotar: {}",
+            map.len()
+        );
     }
 }
