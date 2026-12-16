@@ -76,7 +76,7 @@ function renderStoragePools(units) {
       const memberTags = members.map(m => {
         const mEsc = escapeHtml(m);
         if (canRemoveMember) {
-          return `<code>${mEsc}</code> <button type="button" class="btn btn-secondary btn-sm" style="padding:0 5px; font-size:10px; line-height:1.4;" onclick="confirmRemovePoolDevice('${unitIdEsc}', '${mEsc}')" title="Retirar ${mEsc} de este pool Btrfs">×</button>`;
+          return `<code>${mEsc}</code> <button type="button" class="btn btn-secondary btn-sm" style="padding:0 5px; font-size:10px; line-height:1.4;" data-unit-id="${unitIdEsc}" data-device="${mEsc}" onclick="confirmRemovePoolDevice(this.dataset.unitId, this.dataset.device)" title="Retirar ${mEsc} de este pool Btrfs">×</button>`;
         }
         return `<code>${mEsc}</code>`;
       }).join(', ');
@@ -88,7 +88,7 @@ function renderStoragePools(units) {
 
     const canExtend = !onOs && !isRo && (isBtrfs || isLvmDevice(u.device));
     const extendBtn = canExtend
-      ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openExtendPoolWizard('${unitIdEsc}')" title="Sumar otro disco a este pool">+ Ampliar</button>`
+      ? `<button type="button" class="btn btn-secondary btn-sm" data-unit-id="${unitIdEsc}" onclick="openExtendPoolWizard(this.dataset.unitId)" title="Sumar otro disco a este pool">+ Ampliar</button>`
       : '';
     const scrubBtn = isBtrfs
       ? `<button type="button" class="btn btn-secondary btn-sm" onclick="runUnitScrub('${unitIdEsc}')" title="Auditar integridad Btrfs">Scrub</button>`
