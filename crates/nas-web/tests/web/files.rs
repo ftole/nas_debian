@@ -760,3 +760,104 @@ async fn files_dir_sizes_deduplica_hardlinks() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn files_bloquea_rutas_internas_y_nas_en_rol_backup() {
+    let dir = temp_dir("files-backup-internal");
+    let paths = paths_for(&dir);
+    std::fs::create_dir_all(paths.data_root.join(".trash/.meta")).expect("trash");
+    std::fs::create_dir_all(paths.data_root.join(".nas_staging")).expect("staging");
+    std::fs::create_dir_all(paths.data_root.join(".tmp_zip")).expect("tmp_zip");
+    std::fs::create_dir_all(paths.data_root.join("LOGS_BACKUP")).expect("logs");
+    std::fs::create_dir_all(paths.data_root.join("BACKUPS_HISTORICOS/LOGS_BACKUP"))
+        .expect("logs_bkp");
+    std::fs::create_dir_all(paths.data_root.join("BACKUPS_HISTORICOS/tarea1")).expect("bkp");
+    std::fs::create_dir_all(paths.data_root.join("BACKUPS_PERMANENTES/mensual")).expect("perm");
+    std::fs::write(paths.data_root.join(".trash/.meta/x.json"), "{}").expect("w1");
+    std::fs::write(paths.data_root.join("LOGS_BACKUP/run.log"), "secret").expect("w2");
+    std::fs::write(paths.data_root.join(".nas_staging/a.txt"), "tmp").expect("w3");
+
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
+        .expect("usuario");
+    let auth = Auth::new(db, 3600, false);
+    let app = router(AppState::new(auth, paths, ServerRole::Backup));
+    let cookie = cookie_for(&app).await;
+
+    for nas_uri in [
+        "/api/files/list?root=nas&path=",
+        "/api/files/search?root=nas&q=a",
+        "/api/files/dir-sizes?root=nas&path=",
+    ] {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(nas_uri)
+                    .header("cookie", &cookie)
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(res.status(), StatusCode::FORBIDDEN, "uri {nas_uri}");
+    }
+
+    for blocked_uri in [
+        "/api/files/list?root=backups&path=LOGS_BACKUP",
+        "/api/files/read?root=backups&path=.trash/.meta/x.json",
+        "/api/files/download?root=backups&path=.nas_staging/a.txt",
+        "/api/files/dir-sizes?root=backups&path=.trash",
+    ] {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(blocked_uri)
+                    .header("cookie", &cookie)
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert!(
+            !res.status().is_success(),
+            "ruta interna debe bloquearse en {blocked_uri}, status={}",
+            res.status()
+        );
+    }
+
+    for ok_uri in [
+        "/api/files/list?root=backups&path=tarea1",
+        "/api/files/list?root=permanent&path=mensual",
+    ] {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(ok_uri)
+                    .header("cookie", &cookie)
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("resp");
+        assert_eq!(res.status(), StatusCode::OK, "uri {ok_uri}");
+    }
+
+    let sizes_res = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/files/dir-sizes?root=backups&path=")
+                .header("cookie", &cookie)
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("resp");
+    assert_eq!(sizes_res.status(), StatusCode::OK);
+    let json: serde_json::Value = serde_json::from_str(&body_text(sizes_res).await).expect("json");
+    assert!(json["data"]["sizes"].get("LOGS_BACKUP").is_none());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
