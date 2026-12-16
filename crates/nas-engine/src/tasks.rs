@@ -421,6 +421,12 @@ SRC_PORT=22
 
         assert!(rsync.iter().any(|arg| arg.contains("ssh -p 2222")));
         assert!(rsync.iter().any(|arg| arg == "backup@10.10.1.60:/var/www/"));
+        assert!(
+            !(rsync.first().is_some_and(|a| a == "sshpass")
+                && rsync.get(1).is_some_and(|a| a == "-e")),
+            "no debe planificar sshpass -e (SSHPASS)"
+        );
+        assert_eq!(rsync.get(1).map(String::as_str), Some("-f"));
     }
 
     #[test]
