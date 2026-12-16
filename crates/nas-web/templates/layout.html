@@ -1052,17 +1052,20 @@
               <div style="display:flex; align-items:center; gap:10px;">
                 <label for="files-root-select" style="font-weight:600; font-size:13px; color:var(--text-secondary); white-space:nowrap;">Ubicación:</label>
                 <select id="files-root-select" onchange="changeFilesRoot(this.value)" style="width:auto; padding:5px 10px;">
+                  <!--IF:role_has_shares-->
                   <option value="nas">Recursos Compartidos (/srv/nas)</option>
+                  <!--ENDIF-->
                   <!--IF:role_has_backups-->
-                  <option value="backups">Repositorio de Backups (/srv/nas/BACKUPS_HISTORICOS)</option>
+                  <option value="backups">Backups Históricos (/srv/nas/BACKUPS_HISTORICOS)</option>
+                  <option value="permanent">Backups Permanentes / Mensuales (/srv/nas/BACKUPS_PERMANENTES)</option>
                   <!--ENDIF-->
                   <optgroup label="Unidades Adicionales" id="files-units-optgroup" style="display:none;"></optgroup>
                 </select>
               </div>
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-left:auto;">
-                <!-- Buscador en tiempo real en la carpeta actual -->
-                <div style="position:relative; min-width:180px; max-width:240px;">
-                  <input type="search" id="files-filter-input" placeholder="Filtrar archivos..." oninput="filterCurrentFiles(this.value)" style="width:100%; padding:5px 10px 5px 28px; font-size:12.5px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-surface); color:var(--text-main);">
+                <!-- Buscador recursivo en tiempo real -->
+                <div style="position:relative; min-width:200px; max-width:260px;">
+                  <input type="search" id="files-filter-input" placeholder="Buscar en todas las carpetas..." oninput="filterCurrentFiles(this.value)" style="width:100%; padding:5px 10px 5px 28px; font-size:12.5px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-surface); color:var(--text-main);">
                   <svg class="icon" style="position:absolute; left:8px; top:50%; transform:translateY(-50%); width:13px; height:13px; color:var(--text-muted); pointer-events:none;"><use href="#icon-search"></use></svg>
                 </div>
 
