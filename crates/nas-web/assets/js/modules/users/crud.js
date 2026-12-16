@@ -46,11 +46,11 @@ async function loadUsersAndGroups() {
           <td>${membersHtml}</td>
           <td style="text-align:right; white-space:nowrap;">
             ${canManageMembers ? `
-              <button class="btn btn-secondary btn-sm" title="Gestionar Miembros" onclick="openGroupMembers('${escapeHtml(g.name)}')"><svg class="icon icon-sm"><use href="#icon-users"></use></svg></button>
+              <button class="btn btn-secondary btn-sm" title="Gestionar Miembros" data-group="${escapeHtml(g.name)}" onclick="openGroupMembers(this.dataset.group)"><svg class="icon icon-sm"><use href="#icon-users"></use></svg></button>
             ` : ''}
             ${!isSpecial && isAdminCaller ? `
-              <button class="btn btn-secondary btn-sm" title="Renombrar" onclick="openRenameGroup('${escapeHtml(g.name)}')"><svg class="icon icon-sm"><use href="#icon-edit"></use></svg></button>
-              <button class="btn btn-secondary btn-sm" style="color:var(--accent-danger);" title="Eliminar" onclick="deleteGroup('${escapeHtml(g.name)}')"><svg class="icon icon-sm"><use href="#icon-trash"></use></svg></button>
+              <button class="btn btn-secondary btn-sm" title="Renombrar" data-group="${escapeHtml(g.name)}" onclick="openRenameGroup(this.dataset.group)"><svg class="icon icon-sm"><use href="#icon-edit"></use></svg></button>
+              <button class="btn btn-secondary btn-sm" style="color:var(--accent-danger);" title="Eliminar" data-group="${escapeHtml(g.name)}" onclick="deleteGroup(this.dataset.group)"><svg class="icon icon-sm"><use href="#icon-trash"></use></svg></button>
             ` : ''}
             ${!canManageMembers && (!isAdminCaller || isSpecial) && !isSpecial ? '<span class="badge badge-gray">Solo lectura</span>' : ''}
           </td>
@@ -267,7 +267,7 @@ function openGroupMembers(group) {
         return `
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:4px 6px; background:var(--bg-surface); border-radius:6px;" data-username="${escapeHtml(m)}">
             <span class="member-name">${escapeHtml(m)}</span>
-            <button class="btn btn-secondary btn-sm" style="color:var(--accent-danger);" onclick="removeGroupMember('${escapeHtml(m)}')">Quitar</button>
+            <button class="btn btn-secondary btn-sm" style="color:var(--accent-danger);" data-member="${escapeHtml(m)}" onclick="removeGroupMember(this.dataset.member)">Quitar</button>
           </div>`;
       }).join('')
     : '<em style="color:var(--text-muted);">Sin miembros</em>';
