@@ -279,6 +279,11 @@ pub fn file_root_for(state: &AppState, root: Option<&str>) -> Result<FileRoot, B
             state.paths.data_root.join("BACKUPS_HISTORICOS")
         }
     } else if requested == "nas" || requested == "principal" {
+        if !state.role.has_shares() {
+            return Err(Box::new(forbidden(
+                "el rol BACKUP no expone carpetas compartidas; selecciona Backups o una unidad",
+            )));
+        }
         state.paths.data_root.clone()
     } else if requested == "backups" {
         if !state.role.has_backups() {
@@ -628,7 +633,7 @@ pub async fn files_dir_sizes(
 
     match state
         .run_heavy_blocking(move || {
-            let dir = root.resolve(&path)?;
+            let dir = root.resolve_readable(&path)?;
             if !dir.is_dir() {
                 return Err(NasError::NotFound(format!("no es un directorio: {path}")));
             }
@@ -640,6 +645,7 @@ pub async fn files_dir_sizes(
                 if name == ".trash"
                     || name == ".nas_staging"
                     || name == ".tmp_zip"
+                    || name == "LOGS_BACKUP"
                     || name.starts_with(".upload-")
                     || (name.starts_with("zip_") && name.ends_with(".tmp"))
                 {
