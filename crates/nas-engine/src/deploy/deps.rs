@@ -33,6 +33,7 @@ pub const BASE_RUNTIME_PACKAGES: &[&str] = &[
     "logrotate",
     "auditd",
     "aide",
+    "aide-common",
     "ufw",
     "fail2ban",
     "unattended-upgrades",
@@ -167,6 +168,7 @@ mod tests {
             "psmisc",
             "logrotate",
             "aide",
+            "aide-common",
             "iproute2",
         ] {
             assert!(BASE_RUNTIME_PACKAGES.contains(&required));
