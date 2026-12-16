@@ -88,6 +88,22 @@ impl FileRoot {
         let joined = if relative.is_empty() {
             self.root.clone()
         } else {
+            // Rechazar cualquier enlace simbólico intra-raíz en los segmentos existentes.
+            let mut cur = self.root.clone();
+            for component in candidate.components() {
+                if let Component::Normal(part) = component {
+                    cur.push(part);
+                    match std::fs::symlink_metadata(&cur) {
+                        Ok(meta) if meta.file_type().is_symlink() => {
+                            return Err(NasError::Denied(
+                                "la ruta contiene un enlace simbólico no permitido".to_string(),
+                            ));
+                        }
+                        Ok(_) => {}
+                        Err(_) => break,
+                    }
+                }
+            }
             self.root.join(relative)
         };
 
@@ -760,6 +776,21 @@ mod tests {
         assert!(root.mkdir("atajo_trash/sub").is_err());
         assert!(root.trash("atajo_trash/.meta").is_err());
         assert!(root.delete_permanent("atajo_trash/.meta").is_err());
+
+        std::fs::create_dir_all(root.root().join("compartida/carpeta_real")).expect("mkdir real");
+        std::fs::write(root.root().join("compartida/carpeta_real/doc.txt"), b"ok").expect("write");
+        let intra_link = root.root().join("compartida/atajo_local");
+        std::os::unix::fs::symlink(root.root().join("compartida/carpeta_real"), &intra_link)
+            .expect("intra symlink");
+        assert!(root.resolve("compartida/atajo_local").is_err());
+        assert!(root.resolve("compartida/atajo_local/doc.txt").is_err());
+        assert!(root.write("compartida/atajo_local/evil.txt", "x").is_err());
+        assert!(root
+            .rename("compartida/atajo_local/doc.txt", "compartida/movido.txt")
+            .is_err());
+        assert!(root.trash("compartida/atajo_local/doc.txt").is_err());
+        assert!(root.delete_permanent("compartida/atajo_local").is_err());
+        assert!(root.resolve("compartida/carpeta_real/doc.txt").is_ok());
 
         assert!(root.is_protected_path(".tmp_zip").is_some());
         assert!(root.is_protected_path(".tmp_zip/a.zip").is_some());
