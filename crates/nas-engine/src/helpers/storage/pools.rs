@@ -234,50 +234,8 @@ pub fn create_pool(
                 None => "nas_vg".to_string(),
             };
             let lv = "nas_lv".to_string();
-            for dev in &clean_devs {
-                if let Ok(out) = runner.run(
-                    &CommandSpec::new("pvs")
-                        .args(["--noheadings", "-o", "vg_name", dev])
-                        .timeout(Duration::from_secs(10)),
-                ) {
-                    for line in out.stdout.lines() {
-                        let existing_vg = line.trim();
-                        if !existing_vg.is_empty() {
-                            let vg_pvs = runner
-                                .run(
-                                    &CommandSpec::new("vgs")
-                                        .args(["--noheadings", "-o", "pv_name", existing_vg])
-                                        .timeout(Duration::from_secs(10)),
-                                )
-                                .map(|o| {
-                                    o.stdout
-                                        .lines()
-                                        .map(str::trim)
-                                        .filter(|s| !s.is_empty())
-                                        .map(str::to_string)
-                                        .collect::<Vec<_>>()
-                                })
-                                .unwrap_or_default();
-                            if !vg_pvs.is_empty()
-                                && vg_pvs.iter().all(|pv| {
-                                    clean_devs
-                                        .iter()
-                                        .any(|d| super::disks::pv_belongs_to_disk(pv, d))
-                                })
-                            {
-                                let _ = runner
-                                    .run(&CommandSpec::new("vgchange").args(["-an", existing_vg]));
-                                let _ = runner
-                                    .run(&CommandSpec::new("vgremove").args(["-y", existing_vg]));
-                            } else {
-                                return Err(NasError::Denied(format!(
-                                    "el disco {dev} pertenece al Volume Group '{existing_vg}' compartido o no verificable"
-                                )));
-                            }
-                        }
-                    }
-                }
-            }
+            let disk_refs: Vec<&str> = clean_devs.iter().map(String::as_str).collect();
+            super::disks::check_and_clean_lvm_for_disks(runner, &disk_refs, None, true)?;
             if runner
                 .run(&CommandSpec::new("vgs").args([&vg]))
                 .is_ok_and(|o| o.is_success())
@@ -418,6 +376,7 @@ pub fn extend_pool_target(
         .unwrap_or_default();
 
     if !vg.is_empty() {
+        super::disks::check_and_clean_lvm_for_disks(runner, &[device], None, false)?;
         runner
             .run(&CommandSpec::new("pvcreate").args(["-y", "-ff", device]))?
             .ensure_success()?;
