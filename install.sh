@@ -197,16 +197,37 @@ if [ "$BUILD_FROM_SOURCE" -eq 1 ]; then
         export CARGO_BUILD_JOBS
     fi
     echo "    Presupuesto de compilación: CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}"
-    if command -v ionice >/dev/null 2>&1; then
-        nice -n 10 ionice -c 2 -n 7 cargo build --release --locked --workspace
+    BUILD_TARGET_DIR="${CARGO_TARGET_DIR:-}"
+    if [ -z "$BUILD_TARGET_DIR" ]; then
+        if command -v mountpoint >/dev/null 2>&1 && mountpoint -q /srv/nas 2>/dev/null; then
+            BUILD_TARGET_DIR="/srv/nas/.nas_staging/cargo-target"
+        else
+            BUILD_TARGET_DIR="/var/tmp/nas-cargo-target"
+        fi
+    fi
+    BUILD_TMP_DIR="$BUILD_TARGET_DIR/tmp"
+    install -d -m 0755 "$BUILD_TARGET_DIR" "$BUILD_TMP_DIR"
+    REPO_OWNER="$(stat -c '%U' "$INSTALL_DIR/Cargo.toml" 2>/dev/null || echo root)"
+    if [ "$REPO_OWNER" != "root" ] && [ -n "$REPO_OWNER" ] && id -u "$REPO_OWNER" >/dev/null 2>&1; then
+        chown -R "$REPO_OWNER" "$BUILD_TARGET_DIR" 2>/dev/null || true
+        OWNER_CARGO_PATH="/home/$REPO_OWNER/.cargo/bin:/usr/local/cargo/bin:$PATH"
+        if command -v ionice >/dev/null 2>&1; then
+            sudo -u "$REPO_OWNER" -H env PATH="$OWNER_CARGO_PATH" CARGO_TARGET_DIR="$BUILD_TARGET_DIR" TMPDIR="$BUILD_TMP_DIR" CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" nice -n 10 ionice -c 2 -n 7 cargo build --release --locked --workspace
+        else
+            sudo -u "$REPO_OWNER" -H env PATH="$OWNER_CARGO_PATH" CARGO_TARGET_DIR="$BUILD_TARGET_DIR" TMPDIR="$BUILD_TMP_DIR" CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" nice -n 10 cargo build --release --locked --workspace
+        fi
     else
-        nice -n 10 cargo build --release --locked --workspace
+        if command -v ionice >/dev/null 2>&1; then
+            CARGO_TARGET_DIR="$BUILD_TARGET_DIR" TMPDIR="$BUILD_TMP_DIR" nice -n 10 ionice -c 2 -n 7 cargo build --release --locked --workspace
+        else
+            CARGO_TARGET_DIR="$BUILD_TARGET_DIR" TMPDIR="$BUILD_TMP_DIR" nice -n 10 cargo build --release --locked --workspace
+        fi
     fi
 
     echo -e " ${C_BOLD}[4/5]${C_RESET} Instalando binarios y el servicio del panel..."
     for bin in nas nas-web nas-tui nasctl nas-dev; do
-        if [ -f "target/release/$bin" ]; then
-            install -m 0755 "target/release/$bin" "$BIN_DIR/$bin"
+        if [ -f "$BUILD_TARGET_DIR/release/$bin" ]; then
+            install -m 0755 "$BUILD_TARGET_DIR/release/$bin" "$BIN_DIR/$bin"
         fi
     done
     cat > "$INSTALL_DIR/version.json" <<EOF
@@ -225,7 +246,7 @@ EOF
     install -d -m 0700 -o root -g root /etc/backup-credentials 2>/dev/null || true
     install -d -m 0755 /etc/cron.d 2>/dev/null || true
     rm -f /etc/nginx/sites-enabled/default 2>/dev/null || true
-    BUILD_DIR="$INSTALL_DIR/target/release" NAS_INSTALL_CALLER="install.sh" bash packaging/install.sh
+    BUILD_DIR="$BUILD_TARGET_DIR/release" NAS_INSTALL_CALLER="install.sh" bash packaging/install.sh
 
 else
     # ==========================================================================
@@ -271,7 +292,14 @@ else
     TAR_URL="${BASE_URL}/${PKG_FILE}"
     MANIFEST_URL="${BASE_URL}/${MANIFEST_FILE}"
 
-    TMP_DIR=$(mktemp -d /tmp/nas_pkg.XXXXXX 2>/dev/null || mktemp -d)
+    STAGING_PARENT="/var/lib/nas/staging"
+    if [ -n "${TMP_PKG_ROOT:-}" ]; then
+        STAGING_PARENT="$TMP_PKG_ROOT"
+    elif command -v mountpoint >/dev/null 2>&1 && mountpoint -q /srv/nas 2>/dev/null; then
+        STAGING_PARENT="/srv/nas/.nas_staging/pkg"
+    fi
+    install -d -m 0700 "$STAGING_PARENT" 2>/dev/null || STAGING_PARENT="/var/tmp"
+    TMP_DIR=$(mktemp -d "$STAGING_PARENT/nas_pkg.XXXXXX")
     trap 'rm -rf "$TMP_DIR"' EXIT
 
     echo -e "  Descargando paquete y manifiesto firmado..."
