@@ -169,7 +169,7 @@ impl FileRoot {
         use std::io::BufWriter;
         use zip::write::SimpleFileOptions;
 
-        let source = self.resolve(relative)?;
+        let source = self.resolve_readable(relative)?;
         if !source.exists() {
             return Err(NasError::NotFound(format!("no existe: {relative}")));
         }
