@@ -45,15 +45,15 @@
     <text x="26" y="78" fill="#a78bfa" font-size="9.5">/opt/dev/nas_debian-featA</text>
     <text x="26" y="95" fill="#94a3b8" font-size="9.5">Rama: feat/storage-ext</text>
     <text x="26" y="112" fill="#38bdf8" font-size="9.5">CARGO_TARGET_DIR=</text>
-    <text x="26" y="127" fill="#38bdf8" font-size="9.5">  /opt/dev/target-featA</text>
+    <text x="26" y="127" fill="#38bdf8" font-size="9.5">  /srv/cargo-target-featA</text>
     <text x="26" y="146" fill="#10b981" font-size="9">Sin bloqueo .cargo-lock</text>
 
     <rect x="225" y="40" width="194" height="118" rx="6" fill="#0f172a" stroke="#334155" stroke-width="1"/>
     <text x="235" y="60" fill="#f8fafc" font-size="11.5" font-weight="700">Agente / Desarrollador B</text>
     <text x="235" y="78" fill="#a78bfa" font-size="9.5">/opt/dev/nas_debian-docs</text>
-    <text x="235" y="95" fill="#94a3b8" font-size="9.5">Rama: docs/auditoria</text>
+    <text x="235" y="95" fill="#94a3b8" font-size="9.5">Rama: docs/sync-plataforma</text>
     <text x="235" y="112" fill="#38bdf8" font-size="9.5">CARGO_TARGET_DIR=</text>
-    <text x="235" y="127" fill="#38bdf8" font-size="9.5">  /opt/dev/target-docs</text>
+    <text x="235" y="127" fill="#38bdf8" font-size="9.5">  /srv/cargo-target-docs</text>
     <text x="235" y="146" fill="#10b981" font-size="9">Cero colisiones en target/</text>
   </g>
 
