@@ -349,6 +349,56 @@ fn helper_backup_manage_aliases_reconocidos() {
 }
 
 #[test]
+fn helper_backup_manage_rechaza_secretos_en_argv() {
+    for args in [
+        vec![
+            "--json",
+            "helper",
+            "backup-manage",
+            "test-cifs",
+            "10.10.1.50",
+            "share",
+            "user",
+            "--password",
+            "Secreto123",
+        ],
+        vec![
+            "--json",
+            "helper",
+            "backup-manage",
+            "test-ssh",
+            "10.10.1.50",
+            "22",
+            "user",
+            "--password",
+            "Secreto123",
+        ],
+        vec![
+            "--json",
+            "helper",
+            "backup-manage",
+            "write-cred",
+            "srv1",
+            "--content",
+            "password=Secreto",
+        ],
+    ] {
+        let output = nas().args(&args).output().expect("ejecuta");
+        assert!(!output.status.success(), "debió rechazar {:?}", args);
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            combined.contains("stdin"),
+            "se esperaba mensaje exigiendo stdin para {:?}, obtenido: {combined}",
+            args
+        );
+    }
+}
+
+#[test]
 fn helper_accounts_aliases_reconocidos() {
     let output = nas()
         .args([
