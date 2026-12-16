@@ -341,13 +341,22 @@ function openEditBackup(id) {
 
   const unitEl = document.getElementById('edit-bkp-dest-unit');
   if (unitEl) {
+    const curr = t.dest_unit || 'principal';
     if (_storageUnitsData && _storageUnitsData.length > 0) {
-      const curr = t.dest_unit || 'principal';
       unitEl.innerHTML = _storageUnitsData.map(u => {
-        return `<option value="${escapeHtml(u.id)}" ${u.id === curr ? 'selected' : ''}>${escapeHtml(u.name)} (${escapeHtml(u.path)})${u.total ? ' · ' + escapeHtml(u.used) + ' / ' + escapeHtml(u.total) : ''}</option>`;
+        const label = typeof formatUnitOptionLabel === 'function'
+          ? formatUnitOptionLabel(u)
+          : `${escapeHtml(u.name)} (${escapeHtml(u.path)})`;
+        return `<option value="${escapeHtml(u.id)}" ${u.id === curr ? 'selected' : ''}>${label}</option>`;
       }).join('');
     }
-    unitEl.value = t.dest_unit || 'principal';
+    if (curr && !Array.from(unitEl.options).some(opt => opt.value === curr)) {
+      const opt = document.createElement('option');
+      opt.value = curr;
+      opt.textContent = `Unidad no montada (${curr})`;
+      unitEl.appendChild(opt);
+    }
+    unitEl.value = curr;
   }
 
   const autoPermEl = document.getElementById('edit-bkp-auto-permanent');
@@ -362,6 +371,12 @@ function openEditBackup(id) {
     const selectedPerm = rawPerm === histUnit ? '' : rawPerm;
     if (typeof buildPermanentUnitOptionsHtml === 'function' && Array.isArray(_storageUnitsData) && _storageUnitsData.length > 0) {
       permUnitEl.innerHTML = buildPermanentUnitOptionsHtml(_storageUnitsData, selectedPerm);
+    }
+    if (selectedPerm && !Array.from(permUnitEl.options).some(opt => opt.value === selectedPerm)) {
+      const opt = document.createElement('option');
+      opt.value = selectedPerm;
+      opt.textContent = `Unidad no montada (${selectedPerm})`;
+      permUnitEl.appendChild(opt);
     }
     permUnitEl.value = selectedPerm;
   }
