@@ -247,6 +247,14 @@ pub async fn user_create(
     {
         return bad_request("usuario o grupo inválido o reservado");
     }
+    if body.groups.iter().any(|group| group == "grp_superadmin") {
+        return forbidden("el grupo reservado grp_superadmin no puede asignarse mediante groups");
+    }
+    if body.groups.iter().any(|group| is_master_grp(group)) {
+        return bad_request(
+            "los grupos especiales del sistema se gestionan mediante el rol del usuario",
+        );
+    }
     if body.is_superadmin && !admin.is_superadmin() {
         return forbidden("solo el superadministrador puede otorgar rango de superadministrador");
     }
@@ -368,6 +376,14 @@ pub async fn user_update(
         || !body.groups.iter().all(|group| valid_grp(group))
     {
         return bad_request("usuario o grupo inválido o reservado");
+    }
+    if body.groups.iter().any(|group| group == "grp_superadmin") {
+        return forbidden("el grupo reservado grp_superadmin no puede asignarse mediante groups");
+    }
+    if body.groups.iter().any(|group| is_master_grp(group)) {
+        return bad_request(
+            "los grupos especiales del sistema se gestionan mediante el rol del usuario",
+        );
     }
     if (target_is_super || body.is_superadmin) && !admin.is_superadmin() {
         return forbidden("no se puede modificar el rango del superadministrador");
