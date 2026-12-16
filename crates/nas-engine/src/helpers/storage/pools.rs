@@ -243,10 +243,37 @@ pub fn create_pool(
                     for line in out.stdout.lines() {
                         let existing_vg = line.trim();
                         if !existing_vg.is_empty() {
-                            let _ = runner
-                                .run(&CommandSpec::new("vgchange").args(["-an", existing_vg]));
-                            let _ =
-                                runner.run(&CommandSpec::new("vgremove").args(["-y", existing_vg]));
+                            let vg_pvs = runner
+                                .run(
+                                    &CommandSpec::new("vgs")
+                                        .args(["--noheadings", "-o", "pv_name", existing_vg])
+                                        .timeout(Duration::from_secs(10)),
+                                )
+                                .map(|o| {
+                                    o.stdout
+                                        .lines()
+                                        .map(str::trim)
+                                        .filter(|s| !s.is_empty())
+                                        .map(str::to_string)
+                                        .collect::<Vec<_>>()
+                                })
+                                .unwrap_or_default();
+                            if !vg_pvs.is_empty()
+                                && vg_pvs.iter().all(|pv| {
+                                    clean_devs
+                                        .iter()
+                                        .any(|d| super::disks::pv_belongs_to_disk(pv, d))
+                                })
+                            {
+                                let _ = runner
+                                    .run(&CommandSpec::new("vgchange").args(["-an", existing_vg]));
+                                let _ = runner
+                                    .run(&CommandSpec::new("vgremove").args(["-y", existing_vg]));
+                            } else {
+                                return Err(NasError::Denied(format!(
+                                    "el disco {dev} pertenece al Volume Group '{existing_vg}' compartido o no verificable"
+                                )));
+                            }
                         }
                     }
                 }
