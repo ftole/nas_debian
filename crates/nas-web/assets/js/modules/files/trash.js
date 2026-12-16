@@ -294,10 +294,12 @@ function toggleTrashView() {
   const trashView = document.getElementById('files-trash-view');
   const btnNewFolder = document.getElementById('btn-new-folder');
   const btnUpload = document.getElementById('btn-upload-files');
+  const btnNewFile = document.getElementById('btn-new-file');
 
   if (AppState.files.inTrash) {
     if (normalView) normalView.style.display = 'none';
     if (trashView) trashView.style.display = 'block';
+    if (btnNewFile) btnNewFile.style.display = 'none';
     if (btnNewFolder) btnNewFolder.style.display = 'none';
     if (btnUpload) btnUpload.style.display = 'none';
     loadTrash();
@@ -312,9 +314,11 @@ function exitTrashView() {
   const trashView = document.getElementById('files-trash-view');
   const btnNewFolder = document.getElementById('btn-new-folder');
   const btnUpload = document.getElementById('btn-upload-files');
+  const btnNewFile = document.getElementById('btn-new-file');
 
   if (trashView) trashView.style.display = 'none';
   if (normalView) normalView.style.display = 'block';
+  if (btnNewFile) btnNewFile.style.display = '';
   if (btnNewFolder) btnNewFolder.style.display = '';
   if (btnUpload) btnUpload.style.display = '';
   loadFiles();
