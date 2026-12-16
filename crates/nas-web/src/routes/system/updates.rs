@@ -402,12 +402,23 @@ pub async fn system_update_rollback(
         return bad_request("versión objetivo inválida para regresión");
     }
 
-    let releases_root = resolve_releases_root(&state.paths.repo);
-    let installed = list_installed_releases(&releases_root.to_string_lossy());
-    let Some(found) = installed.iter().find(|r| r.version == target_version) else {
-        return error_response(nas_core::NasError::NotFound(format!(
-            "no existe la release instalada {target_version}"
-        )));
+    let repo_path = state.paths.repo.clone();
+    let lookup_version = target_version.clone();
+    let lookup = state
+        .run_system_blocking(move || {
+            let releases_root = resolve_releases_root(&repo_path);
+            let installed = list_installed_releases(&releases_root.to_string_lossy());
+            installed.into_iter().find(|r| r.version == lookup_version)
+        })
+        .await;
+    let found = match lookup {
+        Ok(Some(found)) => found,
+        Ok(None) => {
+            return error_response(nas_core::NasError::NotFound(format!(
+                "no existe la release instalada {target_version}"
+            )));
+        }
+        Err(_) => return server_error("consulta de releases interrumpida"),
     };
     if found.current {
         return bad_request("la versión seleccionada ya se encuentra activa");
