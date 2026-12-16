@@ -231,10 +231,10 @@ function renderPermanentBackupsTable() {
       <td><code style="font-size:11px;">${escapeHtml(p.path)}</code></td>
       <td>${filesStr} <small class="text-muted">(${sizeStr})</small></td>
       <td style="text-align:right; white-space:nowrap;">
-        <button class="btn btn-secondary btn-sm" title="Restaurar este respaldo" style="color:var(--accent-primary);" onclick="openRestoreBackup('${escapeHtml(taskName)}', '${escapeHtml(p.path)}')">
+        <button class="btn btn-secondary btn-sm" title="Restaurar este respaldo" style="color:var(--accent-primary);" data-task="${escapeHtml(taskName)}" data-path="${escapeHtml(p.path)}" onclick="openRestoreBackup(this.dataset.task, this.dataset.path)">
           <svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-restore"></use></svg> Restaurar
         </button>
-        <button class="btn btn-secondary btn-sm" title="Eliminar respaldo permanente" style="color:var(--accent-danger);" onclick="deletePermanentBackup('${escapeHtml(taskName)}', '${escapeHtml(p.name)}')">
+        <button class="btn btn-secondary btn-sm" title="Eliminar respaldo permanente" style="color:var(--accent-danger);" data-task="${escapeHtml(taskName)}" data-name="${escapeHtml(p.name)}" onclick="deletePermanentBackup(this.dataset.task, this.dataset.name)">
           <svg class="icon icon-sm" style="color:var(--accent-danger);"><use href="#icon-trash"></use></svg>
         </button>
       </td>
