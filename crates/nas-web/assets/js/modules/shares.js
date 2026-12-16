@@ -23,17 +23,17 @@ async function loadShares() {
         <td>${s.hidden ? '<span class="badge badge-gray">Oculto ($)</span>' : '<span class="badge badge-ok">Visible</span>'}</td>
         <td>${(s.valid_users || []).map(u => `<span class="tag-pill">${escapeHtml(u)}</span>`).join(' ') || (s.guest_ok ? '<em>Invitados</em>' : '<em>Sistemas</em>')}</td>
         <td style="text-align:right; white-space:nowrap;">
-          <button class="btn btn-secondary btn-sm" title="Copiar ruta UNC" onclick="copyShareUnc('${escapeHtml(s.name)}')">
+          <button class="btn btn-secondary btn-sm" title="Copiar ruta UNC" data-share="${escapeHtml(s.name)}" onclick="copyShareUnc(this.dataset.share)">
             <svg class="icon icon-sm"><use href="#icon-file-text"></use></svg>
           </button>
-          <button class="btn btn-secondary btn-sm" title="Permisos de acceso" onclick="openSharePermissions('${escapeHtml(s.name)}')">
+          <button class="btn btn-secondary btn-sm" title="Permisos de acceso" data-share="${escapeHtml(s.name)}" onclick="openSharePermissions(this.dataset.share)">
             <svg class="icon icon-sm"><use href="#icon-shield"></use></svg>
           </button>
-          <button class="btn btn-secondary btn-sm" title="Editar" onclick="openEditShare('${escapeHtml(s.name)}')">
+          <button class="btn btn-secondary btn-sm" title="Editar" data-share="${escapeHtml(s.name)}" onclick="openEditShare(this.dataset.share)">
             <svg class="icon icon-sm"><use href="#icon-edit"></use></svg>
           </button>
           ${s.name === 'SISTEMAS' ? '' : `
-            <button class="btn btn-secondary btn-sm" style="color:var(--accent-danger);" title="Eliminar" onclick="deleteShare('${escapeHtml(s.name)}')">
+            <button class="btn btn-secondary btn-sm" style="color:var(--accent-danger);" title="Eliminar" data-share="${escapeHtml(s.name)}" onclick="deleteShare(this.dataset.share)">
               <svg class="icon icon-sm"><use href="#icon-trash"></use></svg>
             </button>
           `}
