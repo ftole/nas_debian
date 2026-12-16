@@ -122,7 +122,11 @@ cleanup() {{
     fi
     if [ "$status" -eq 143 ] || [ "$status" -eq 130 ]; then
         log "=== RESPALDO CANCELADO: la ejecucion fue detenida manualmente por el usuario (codigo de salida $status) ==="
-        rm -rf -- "$STAGE" "$FINAL"
+        if [ "$SNAPSHOT_OK" = "true" ]; then
+            rm -rf -- "$STAGE"
+        else
+            rm -rf -- "$STAGE" "$FINAL"
+        fi
     elif [ "$SNAPSHOT_OK" != "true" ] && [ "$status" -ne 0 ]; then
         log "ERROR: se descarta el snapshot parcial (codigo de salida $status)"
         rm -rf -- "$STAGE" "$FINAL"
@@ -201,6 +205,22 @@ update_progress() {{
     done
 }}
 
+ensure_unit_mounted() {{
+    local root="$1" unit_dir
+    case "$root" in
+        /srv/nas/unidades/*)
+            unit_dir="${{root#/srv/nas/unidades/}}"
+            unit_dir="/srv/nas/unidades/${{unit_dir%%/*}}"
+            if ! mountpoint -q "$unit_dir" 2>/dev/null; then
+                log "=== ABORTADO: la unidad destino '$unit_dir' no esta montada ($root) ==="
+                exit 1
+            fi
+            ;;
+    esac
+}}
+ensure_unit_mounted "$DEST_ROOT"
+ensure_unit_mounted "$PERM_ROOT"
+
 mkdir -p "$BKP_DIR" "$LOG_DIR" "$PERM_DIR"
 chown root:grp_samba "$PERM_DIR" 2>/dev/null || true
 chmod 2770 "$PERM_DIR" 2>/dev/null || true
@@ -245,8 +265,8 @@ fi
 LAST_AVAIL_KB=0
 LAST_USED_PCT=0
 check_volume_space() {{
-    local total_kb avail_kb pct min_kb abort_pct warn_pct
-    read -r total_kb avail_kb pct < <(df -Pk "$BKP_DIR" 2>/dev/null | awk 'NR==2 {{gsub("%","",$5); print $2, $4, $5}}')
+    local total_kb avail_kb pct min_kb abort_pct warn_pct target_dir="${{2:-$BKP_DIR}}"
+    read -r total_kb avail_kb pct < <(df -Pk "$target_dir" 2>/dev/null | awk 'NR==2 {{gsub("%","",$5); print $2, $4, $5}}')
     if [ -z "${{avail_kb:-}}" ] || [ -z "${{pct:-}}" ]; then
         return 0
     fi
@@ -283,7 +303,11 @@ elif [ -d "$PERM_DIR" ]; then
     mapfile -t PREV_PERMS < <(find "$PERM_DIR" -maxdepth 1 -type d -name 'FULL_*' | LC_ALL=C sort)
     if [ "${{#PREV_PERMS[@]}}" -gt 0 ]; then
         LAST_PERM="${{PREV_PERMS[$((${{#PREV_PERMS[@]}} - 1))]}}"
-        LINK_ARGS=("--link-dest=$LAST_PERM")
+        bkp_dev=$(stat -c %d "$BKP_DIR" 2>/dev/null || true)
+        perm_dev=$(stat -c %d "$LAST_PERM" 2>/dev/null || true)
+        if [ -n "$bkp_dev" ] && [ "$bkp_dev" = "$perm_dev" ]; then
+            LINK_ARGS=("--link-dest=$LAST_PERM")
+        fi
     fi
 fi
 
@@ -350,6 +374,10 @@ freeze_auto_permanent() {{
         copied=true
     else
         rm -rf -- "$perm_stage" 2>/dev/null || true
+        if ! check_volume_space warn "$PERM_DIR"; then
+            log "ADVERTENCIA: espacio libre insuficiente en $PERM_DIR ($LAST_AVAIL_KB KB, $LAST_USED_PCT%); se omite congelacion $label"
+            return 0
+        fi
         mkdir -p "$perm_stage" 2>/dev/null || true
         local perm_link_args=()
         prev_perm=$(find "$PERM_DIR" -mindepth 1 -maxdepth 1 -type d -name 'FULL_*' 2>/dev/null | LC_ALL=C sort | tail -n 1 || true)
