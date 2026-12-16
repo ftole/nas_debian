@@ -253,26 +253,11 @@ pub fn verify_privileged_os_credentials(
             "credenciales del sistema operativo inválidas".into(),
         ));
     } else {
-        // Cuentas externas (AD/SSSD) que no residen en /etc/shadow
+        // Cuentas externas (AD/SSSD) que no residen en /etc/shadow:
+        // validar vía PAM (libpam.so.0) sin usar sudo, evitando bypass por NOPASSWD: ALL.
         let safe_runner = runner.clone().with_secret(password);
-        let out = safe_runner.run(
-            &CommandSpec::new("/usr/sbin/runuser")
-                .args([
-                    "-u",
-                    user,
-                    "--",
-                    "/usr/bin/sudo",
-                    "-k",
-                    "-S",
-                    "-p",
-                    "",
-                    "-u",
-                    "root",
-                    "/usr/bin/true",
-                ])
-                .stdin_secret(SecretInput::new(password.to_string()))
-                .timeout(Duration::from_secs(10)),
-        )?;
+        let spec = pam_auth_command(user, password);
+        let out = safe_runner.run(&spec)?;
         if !out.is_success() {
             return Err(NasError::Denied(
                 "credenciales del sistema operativo inválidas".into(),
@@ -284,6 +269,68 @@ pub fn verify_privileged_os_credentials(
         verify_sudo_privilege(runner, user)?;
     }
     Ok(())
+}
+
+const PAM_AUTH_SCRIPT: &str = r#"import ctypes, os, sys
+user = sys.argv[1]
+pw = sys.stdin.read()
+if not pw:
+    sys.exit(1)
+libc = ctypes.CDLL(None)
+libpam = ctypes.CDLL("libpam.so.0")
+class PamMessage(ctypes.Structure):
+    _fields_ = [("msg_style", ctypes.c_int), ("msg", ctypes.c_char_p)]
+class PamResponse(ctypes.Structure):
+    _fields_ = [("resp", ctypes.c_void_p), ("resp_retcode", ctypes.c_int)]
+CONV_FUNC = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.POINTER(PamMessage)), ctypes.POINTER(ctypes.POINTER(PamResponse)), ctypes.c_void_p)
+class PamConv(ctypes.Structure):
+    _fields_ = [("conv", CONV_FUNC), ("appdata_ptr", ctypes.c_void_p)]
+libc.calloc.argtypes = [ctypes.c_size_t, ctypes.c_size_t]
+libc.calloc.restype = ctypes.c_void_p
+libc.strdup.argtypes = [ctypes.c_char_p]
+libc.strdup.restype = ctypes.c_void_p
+pw_bytes = pw.encode("utf-8")
+@CONV_FUNC
+def conv(n_msg, msg, resp, app_data):
+    if n_msg <= 0:
+        return 19
+    arr = libc.calloc(n_msg, ctypes.sizeof(PamResponse))
+    if not arr:
+        return 5
+    resp_arr = ctypes.cast(arr, ctypes.POINTER(PamResponse))
+    for i in range(n_msg):
+        style = msg[i].contents.msg_style
+        if style == 1:
+            resp_arr[i].resp = libc.strdup(pw_bytes)
+        elif style == 2:
+            resp_arr[i].resp = libc.strdup(b"")
+    resp[0] = resp_arr
+    return 0
+libpam.pam_start.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.POINTER(PamConv), ctypes.POINTER(ctypes.c_void_p)]
+libpam.pam_start.restype = ctypes.c_int
+libpam.pam_authenticate.argtypes = [ctypes.c_void_p, ctypes.c_int]
+libpam.pam_authenticate.restype = ctypes.c_int
+libpam.pam_acct_mgmt.argtypes = [ctypes.c_void_p, ctypes.c_int]
+libpam.pam_acct_mgmt.restype = ctypes.c_int
+libpam.pam_end.argtypes = [ctypes.c_void_p, ctypes.c_int]
+libpam.pam_end.restype = ctypes.c_int
+svc = b"sshd" if os.path.exists("/etc/pam.d/sshd") else b"other"
+handle = ctypes.c_void_p()
+pc = PamConv(conv, None)
+rc = libpam.pam_start(svc, user.encode("utf-8"), ctypes.byref(pc), ctypes.byref(handle))
+if rc == 0:
+    rc = libpam.pam_authenticate(handle, 1)
+    if rc == 0:
+        rc = libpam.pam_acct_mgmt(handle, 1)
+    libpam.pam_end(handle, rc)
+sys.exit(0 if rc == 0 else 1)
+"#;
+
+fn pam_auth_command(user: &str, password: &str) -> CommandSpec {
+    CommandSpec::new("/usr/bin/python3")
+        .args(["-c", PAM_AUTH_SCRIPT, user])
+        .stdin_secret(SecretInput::new(password.to_string()))
+        .timeout(Duration::from_secs(10))
 }
 
 fn resolve_root_base_and_rel(
@@ -1483,5 +1530,23 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn pam_auth_no_usa_sudo_y_rechaza_credenciales_invalidas() {
+        assert!(!PAM_AUTH_SCRIPT.contains("sudo"));
+        assert!(!PAM_AUTH_SCRIPT.contains("runuser"));
+        assert!(PAM_AUTH_SCRIPT.contains("libpam.so.0"));
+        assert!(PAM_AUTH_SCRIPT.contains("pam_authenticate"));
+        assert!(PAM_AUTH_SCRIPT.contains("pam_acct_mgmt"));
+
+        let runner = Runner::new();
+        assert!(verify_privileged_os_credentials(&runner, "no_existe_nas_pam_test", "").is_err());
+        assert!(verify_privileged_os_credentials(
+            &runner,
+            "no_existe_nas_pam_test",
+            "ClaveMala123"
+        )
+        .is_err());
     }
 }
