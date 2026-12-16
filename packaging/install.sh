@@ -302,9 +302,13 @@ nas-web ALL=(root) NOPASSWD: /usr/bin/systemctl start smbd, /usr/bin/systemctl s
     /usr/bin/systemctl restart cron, /usr/bin/systemctl reload cron, \
     /usr/bin/systemd-run --no-block --collect systemctl reboot, \
     /usr/bin/systemd-run --no-block --collect --unit=nas-system-update /usr/local/bin/nas --json update apply --repo ftole/nas_debian --root /opt/nas_debian --yes, \
-    /usr/bin/systemd-run --no-block --collect --unit=nas-system-rollback /usr/local/bin/nas --json update rollback --root /opt/nas_debian --yes --version *, \
+    /usr/bin/systemd-run --no-block --collect --unit=nas-system-rollback /usr/local/bin/nas --json update rollback --root /opt/nas_debian --yes --version ^v?[0-9]+[.][0-9]+[.][0-9]+$, \
+    /usr/bin/systemd-run --no-block --collect --unit=nas-system-rollback /usr/local/bin/nas --json update rollback --root /opt/nas_debian --yes --version ^v?[0-9]+[.][0-9]+[.][0-9]+[.-][0-9A-Za-z]+$, \
     /usr/bin/smbstatus -b, /usr/bin/testparm -s, \
-    /usr/sbin/realm list, /usr/sbin/realm discover *, /usr/sbin/realm join *, /usr/sbin/realm leave, /usr/sbin/realm leave --remove --user *, \
+    /usr/sbin/realm list, /usr/sbin/realm discover --verbose ^[A-Za-z0-9.-]+$, /usr/sbin/realm discover ^[A-Za-z0-9.-]+$, \
+    /usr/sbin/realm join --user ^[A-Za-z0-9._@-]+$ ^[A-Za-z0-9.-]+$, \
+    /usr/sbin/realm join --user ^[A-Za-z0-9._@-]+$ --computer-ou ^[A-Za-z0-9=_\\x2c\\x20.-]+$ ^[A-Za-z0-9.-]+$, \
+    /usr/sbin/realm leave, /usr/sbin/realm leave --remove --user ^[A-Za-z0-9._@-]+$, \
     /usr/local/bin/nas --json security status, \
     /usr/bin/btrfs scrub status /srv/nas, /usr/bin/btrfs scrub start /srv/nas, /usr/bin/btrfs subvolume list /srv/nas, \
     /usr/bin/fstrim -v /srv/nas, \
@@ -393,10 +397,20 @@ if [ -x "$PREFIX/nas" ]; then
 fi
 
 echo "[verificación]"
-if curl -fsS --max-time 5 http://127.0.0.1:8080/healthz >/dev/null; then
+HEALTHZ_OK=0
+for _ in $(seq 1 15); do
+    if curl -fsS --max-time 3 http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+        HEALTHZ_OK=1
+        break
+    fi
+    sleep 1
+done
+if [ "$HEALTHZ_OK" -eq 1 ]; then
     echo "    healthz OK"
 else
-    echo "    [!] healthz no responde aún"
+    echo "[-] Error: /healthz no respondió tras iniciar nas-web" >&2
+    systemctl --no-pager --lines=20 status nas-web.service >&2 || true
+    exit 1
 fi
 echo
 echo "Instalación completada."
