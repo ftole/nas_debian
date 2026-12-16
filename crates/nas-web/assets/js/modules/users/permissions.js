@@ -66,7 +66,7 @@ function renderPermMatrix() {
     html += `<tr data-entity="${escapeHtml(r.name)}"><td><strong>${escapeHtml(r.name)}</strong>${r.is_admin ? ' <span class="badge badge-warn">Admin</span>' : ''}</td>`;
     shares.forEach(s => {
       const level = r[s] || 'none';
-      html += `<td><button type="button" class="chip-btn perm-cell-btn" style="width:100%;" onclick="cyclePerm('${kind}','${escapeHtml(r.name)}','${escapeHtml(s)}', this)">${permBadge(level)}</button></td>`;
+      html += `<td><button type="button" class="chip-btn perm-cell-btn" style="width:100%;" data-kind="${kind}" data-entity="${escapeHtml(r.name)}" data-share="${escapeHtml(s)}" onclick="cyclePerm(this.dataset.kind, this.dataset.entity, this.dataset.share, this)">${permBadge(level)}</button></td>`;
     });
     html += '</tr>';
   });
