@@ -339,5 +339,18 @@ EOF
     rm -rf "$tmp_dir"
 }
 
+@test "updater no usa fallbacks predecibles en /tmp ni descarga install.sh sin verificar" {
+    run grep -nE '(/tmp/nas_install\.sh|/tmp/nas[-_][a-z-]+\.\$\$)' src/core/updater.sh
+    [ "$status" -ne 0 ]
+
+    run bash -c '
+        source src/core/updater.sh
+        export TMPDIR=/ruta/inexistente/que/falla/mktemp
+        export NAS_CHPASSWD_DEST=/tmp/no_debe_crearse_chp
+        _hook_post_actualizacion
+    '
+    [ "$status" -ne 0 ]
+}
+
 
 
