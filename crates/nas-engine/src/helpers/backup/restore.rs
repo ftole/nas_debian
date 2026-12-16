@@ -481,6 +481,7 @@ pub fn restore_backup(
                     &CommandSpec::new("rsync")
                         .args([
                             "-aAXH",
+                            "-s",
                             "--numeric-ids",
                             "--safe-links",
                             "--timeout=300",
@@ -511,6 +512,7 @@ pub fn restore_backup(
                         "-e",
                         "rsync",
                         "-aAXH",
+                        "-s",
                         "--numeric-ids",
                         "--safe-links",
                         "--timeout=300",
