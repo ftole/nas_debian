@@ -364,11 +364,12 @@ fn is_privileged_web_path_blocked(
     if segs.is_empty() {
         return Some("la raíz del almacenamiento");
     }
-    if root_param
-        .map(str::trim)
-        .is_some_and(|r| r.eq_ignore_ascii_case("backups"))
-    {
-        // En `root=backups` ya estamos dentro de `BACKUPS_HISTORICOS/`; cualquier subruta >= 1 es válida.
+    if root_param.map(str::trim).is_some_and(|r| {
+        r.eq_ignore_ascii_case("backups")
+            || r.eq_ignore_ascii_case("permanent")
+            || r.eq_ignore_ascii_case("backups_permanentes")
+    }) {
+        // En raíces dedicadas de respaldos, cualquier subruta >= 1 apunta a una tarea o snapshot válido.
         return None;
     }
     let sub: &[&str] = if segs[0] == "unidades" {
