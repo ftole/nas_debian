@@ -596,6 +596,40 @@ mod tests {
     }
 
     #[test]
+    fn papelera_privilegiada_no_se_elimina_ni_restaura_desde_la_web() {
+        let root = unique_root("papelera-priv");
+        std::fs::write(root.root().join("secreto.txt"), b"x").expect("write");
+        let trashed = root.trash("secreto.txt").expect("trash");
+        let id = trashed
+            .file_name()
+            .and_then(|n| n.to_str())
+            .expect("id")
+            .to_string();
+        let meta_dir = root.root().join(".trash").join(".meta");
+        std::fs::create_dir_all(&meta_dir).expect("meta dir");
+        std::fs::write(
+            meta_dir.join(&id),
+            r#"{"original_path":"secreto.txt","filename":"secreto.txt","privileged":true}"#,
+        )
+        .expect("meta");
+
+        assert!(root.delete_trash(&id).is_err());
+        assert!(root.restore_trash(&id).is_err());
+        assert!(trashed.exists(), "el elemento privilegiado debe permanecer");
+
+        // Uso legítimo: un elemento normal sí puede restaurarse.
+        std::fs::write(root.root().join("normal.txt"), b"y").expect("write");
+        let normal = root.trash("normal.txt").expect("trash normal");
+        let normal_id = normal
+            .file_name()
+            .and_then(|n| n.to_str())
+            .expect("id")
+            .to_string();
+        assert!(root.restore_trash(&normal_id).is_ok());
+        let _ = std::fs::remove_dir_all(root.root());
+    }
+
+    #[test]
     fn lee_con_limite_de_tamano() {
         let root = unique_root("lectura");
         std::fs::write(root.root().join("grande.bin"), vec![0u8; 2048]).expect("write");
