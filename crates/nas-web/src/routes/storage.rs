@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::{
     extractors::{AdminUser, AuthenticatedUser},
-    routes::common::{error_response, run_json, server_error, ApiResponse},
+    routes::common::{audit_ip, error_response, run_json, server_error, ApiResponse},
     AppState,
 };
 
@@ -379,9 +379,11 @@ pub async fn storage_scrub(
 /// Inicia el scrub Btrfs en `/srv/nas` o una unidad `/srv/nas/unidades/<id>`.
 pub async fn storage_scrub_start(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    admin: AdminUser,
+    headers: axum::http::HeaderMap,
     Query(query): Query<UnitQuery>,
 ) -> Response {
+    let actor = admin.username().to_string();
     let unit = normalized_unit_id(query.unit.as_deref());
     if let Some(ref u) = unit {
         if !nas_engine::storage_ops::valid_name(u) {
@@ -389,6 +391,7 @@ pub async fn storage_scrub_start(
         }
     }
     let target = state.paths.data_root.to_string_lossy().to_string();
+    let audit_target = unit.clone().unwrap_or_else(|| "principal".to_string());
     match state
         .run_heavy_blocking(move || {
             if let Some(ref u) = unit {
@@ -404,22 +407,60 @@ pub async fn storage_scrub_start(
         })
         .await
     {
-        Ok(Ok(text)) => axum::Json(ApiResponse::ok(
-            serde_json::json!({ "output": text }),
-            "Scrub iniciado",
-        ))
-        .into_response(),
-        Ok(Err(error)) => server_error(&error),
-        Err(_) => server_error("inicio de scrub interrumpido"),
+        Ok(Ok(text)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "storage_scrub_start",
+                &audit_target,
+                "SUCCESS",
+                "",
+            )
+            .await;
+            axum::Json(ApiResponse::ok(
+                serde_json::json!({ "output": text }),
+                "Scrub iniciado",
+            ))
+            .into_response()
+        }
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "storage_scrub_start",
+                &audit_target,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "storage_scrub_start",
+                &audit_target,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("operación interrumpida")
+        }
     }
 }
 
 /// Ejecuta fstrim sobre `/srv/nas` o una unidad `/srv/nas/unidades/<id>`.
 pub async fn storage_trim(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    admin: AdminUser,
+    headers: axum::http::HeaderMap,
     Query(query): Query<UnitQuery>,
 ) -> Response {
+    let actor = admin.username().to_string();
     let unit = normalized_unit_id(query.unit.as_deref());
     if let Some(ref u) = unit {
         if !nas_engine::storage_ops::valid_name(u) {
@@ -427,6 +468,7 @@ pub async fn storage_trim(
         }
     }
     let target = state.paths.data_root.to_string_lossy().to_string();
+    let audit_target = unit.clone().unwrap_or_else(|| "principal".to_string());
     match state
         .run_heavy_blocking(move || {
             if let Some(ref u) = unit {
@@ -442,13 +484,49 @@ pub async fn storage_trim(
         })
         .await
     {
-        Ok(Ok(text)) => axum::Json(ApiResponse::ok(
-            serde_json::json!({ "output": text }),
-            "TRIM ejecutado",
-        ))
-        .into_response(),
-        Ok(Err(error)) => server_error(&error),
-        Err(_) => server_error("TRIM interrumpido"),
+        Ok(Ok(text)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "storage_trim",
+                &audit_target,
+                "SUCCESS",
+                "",
+            )
+            .await;
+            axum::Json(ApiResponse::ok(
+                serde_json::json!({ "output": text }),
+                "TRIM ejecutado",
+            ))
+            .into_response()
+        }
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "storage_trim",
+                &audit_target,
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &actor,
+                "storage_trim",
+                &audit_target,
+                "FAILED",
+                "interrumpido",
+            )
+            .await;
+            server_error("operación interrumpida")
+        }
     }
 }
 
