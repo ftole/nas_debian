@@ -143,7 +143,7 @@ _hook_post_actualizacion() {
         local term_dest="$NAS_TERMINAL_DEST"
         if [ -f "$PROJECT_ROOT/src/core/deploy.sh" ] && grep -q 'NAS_TERM_EOF' "$PROJECT_ROOT/src/core/deploy.sh" 2>/dev/null; then
             local tmp_term
-            tmp_term="$(mktemp 2>/dev/null || echo "/tmp/nas-terminal.$$")"
+            tmp_term="$(mktemp)" || return 1
             if awk '
                 /^cat << '\''NAS_TERM_EOF'\'' > \/usr\/local\/sbin\/nas-terminal$/ { capture=1; next }
                 capture && /^NAS_TERM_EOF$/ { capture=0; exit }
@@ -168,7 +168,7 @@ _hook_post_actualizacion() {
 
     if [ -n "${NAS_CAPTURE_DEST:-}" ] && [ -f "$PROJECT_ROOT/src/core/deploy.sh" ] && grep -q 'NAS_CAPTURE_EOF' "$PROJECT_ROOT/src/core/deploy.sh" 2>/dev/null; then
         local cap_dest="$NAS_CAPTURE_DEST" tmp_cap
-        tmp_cap="$(mktemp 2>/dev/null || echo "/tmp/nas-terminal-capture.$$")"
+        tmp_cap="$(mktemp)" || return 1
         if awk '
             /^cat << '\''NAS_CAPTURE_EOF'\'' > \/usr\/local\/bin\/nas-terminal-capture$/ { capture=1; next }
             capture && /^NAS_CAPTURE_EOF$/ { capture=0; exit }
@@ -186,7 +186,7 @@ _hook_post_actualizacion() {
 
     if [ -n "${NAS_CHPASSWD_DEST:-}" ] && [ -f "$PROJECT_ROOT/src/core/deploy.sh" ] && grep -q 'NAS_CHPASSWD_EOF' "$PROJECT_ROOT/src/core/deploy.sh" 2>/dev/null; then
         local chp_dest="$NAS_CHPASSWD_DEST" tmp_chp
-        tmp_chp="$(mktemp 2>/dev/null || echo "/tmp/nas-chpasswd.$$")"
+        tmp_chp="$(mktemp)" || return 1
         if awk '
             /^cat << '\''NAS_CHPASSWD_EOF'\'' > \/usr\/local\/sbin\/nas-chpasswd$/ { capture=1; next }
             capture && /^NAS_CHPASSWD_EOF$/ { capture=0; exit }
@@ -204,7 +204,7 @@ _hook_post_actualizacion() {
 
     if [ -n "${NAS_GECOS_DEST:-}" ] && [ -f "$PROJECT_ROOT/src/core/deploy.sh" ] && grep -q 'NAS_GECOS_EOF' "$PROJECT_ROOT/src/core/deploy.sh" 2>/dev/null; then
         local gecos_dest="$NAS_GECOS_DEST" tmp_gecos
-        tmp_gecos="$(mktemp 2>/dev/null || echo "/tmp/nas-gecos.$$")"
+        tmp_gecos="$(mktemp)" || return 1
         if awk '
             /^cat << '\''NAS_GECOS_EOF'\'' > \/usr\/local\/sbin\/nas-user-gecos$/ { capture=1; next }
             capture && /^NAS_GECOS_EOF$/ { capture=0; exit }
@@ -222,7 +222,7 @@ _hook_post_actualizacion() {
 
     if [ -n "${NAS_ADMIN_MANAGE_DEST:-}" ] && [ -f "$PROJECT_ROOT/src/core/deploy.sh" ] && grep -q 'NAS_ADMIN_MANAGE_EOF' "$PROJECT_ROOT/src/core/deploy.sh" 2>/dev/null; then
         local admin_dest="$NAS_ADMIN_MANAGE_DEST" tmp_admin
-        tmp_admin="$(mktemp 2>/dev/null || echo "/tmp/nas-admin-manage.$$")"
+        tmp_admin="$(mktemp)" || return 1
         if awk '
             /^cat << '\''NAS_ADMIN_MANAGE_EOF'\'' > \/usr\/local\/sbin\/nas-admin-manage$/ { capture=1; next }
             capture && /^NAS_ADMIN_MANAGE_EOF$/ { capture=0; exit }
@@ -254,7 +254,7 @@ _hook_post_actualizacion() {
         if [ -f "$PROJECT_ROOT/src/core/deploy.sh" ] && [ -d "$sudoers_dir" ]; then
             local php_ver tmp_sudoers
             php_ver=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null || echo "8.4")
-            tmp_sudoers="$(mktemp 2>/dev/null || echo "/tmp/nas_sudoers.$$")"
+            tmp_sudoers="$(mktemp)" || return 1
             if awk '
                 /^cat << SUDOERS_EOF > \/etc\/sudoers\.d\/nas-web$/ { capture=1; next }
                 capture && /^SUDOERS_EOF$/ { capture=0; exit }
@@ -502,13 +502,7 @@ actualizar_desde_git() {
             bash "$PROJECT_ROOT/install.sh"
             return $?
         fi
-        if curl -fsSL --connect-timeout 15 --max-time 300 "https://raw.githubusercontent.com/ftole/nas_debian/main/install.sh" -o /tmp/nas_install.sh; then
-            local res=0
-            bash /tmp/nas_install.sh || res=$?
-            rm -f /tmp/nas_install.sh
-            return $res
-        fi
-        echo -e "${C_YELLOW}[!] No se pudo obtener el instalador oficial.${C_RESET}"
+        echo -e "${C_YELLOW}[!] No se encontró un install.sh local verificado; usa 'nas update apply --yes' o el repositorio local firmado.${C_RESET}"
         return 1
     fi
     cd "$PROJECT_ROOT" || return 1
