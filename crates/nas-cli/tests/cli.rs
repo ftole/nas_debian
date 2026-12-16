@@ -173,7 +173,9 @@ fn deploy_plan_con_password_genera_plan_valido() {
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("SRV-NAS"));
-    assert!(stdout.contains("ClaveSegura123!"));
+    assert!(stdout.contains("administrador"));
+    assert!(stdout.contains("deploy.sh"));
+    assert!(!stdout.contains("ClaveSegura123!"));
 }
 
 #[test]
