@@ -163,17 +163,25 @@ impl StagedCleanupGuard {
     fn push(&mut self, path: PathBuf) {
         self.0.push(path);
     }
-
-    fn cleanup_sync(&mut self) {
-        for p in self.0.drain(..) {
-            let _ = std::fs::remove_file(p);
-        }
-    }
 }
 
 impl Drop for StagedCleanupGuard {
     fn drop(&mut self) {
-        self.cleanup_sync();
+        if self.0.is_empty() {
+            return;
+        }
+        let paths = std::mem::take(&mut self.0);
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn_blocking(move || {
+                for p in paths {
+                    let _ = std::fs::remove_file(p);
+                }
+            });
+        } else {
+            for p in paths {
+                let _ = std::fs::remove_file(p);
+            }
+        }
     }
 }
 
