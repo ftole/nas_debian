@@ -90,6 +90,10 @@ function applyRoleUi() {
     document.querySelectorAll('[data-view="shares"]').forEach(el => el.style.display = 'none');
     const sharesView = document.getElementById('view-shares');
     if (sharesView) sharesView.style.display = 'none';
+    ['usr-tab-btn-perms', 'usr-panel-perms'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
     if (AppState.files.root === 'nas') {
       AppState.files.root = 'backups';
       const rootSel = document.getElementById('files-root-select');
