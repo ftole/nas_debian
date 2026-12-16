@@ -170,3 +170,19 @@ fn toggle_usermod_siempre_incluye_usuario() {
         ]
     );
 }
+
+#[test]
+fn create_user_rechaza_grp_superadmin_en_groups() {
+    let runner = Runner::new();
+    let args = CreateUserArgs {
+        username: "operador_test".to_string(),
+        password: "ClaveSegura1!".to_string(),
+        admin: false,
+        web: true,
+        samba: false,
+        full_name: "Operador Test".to_string(),
+        groups: vec!["grp_superadmin".to_string()],
+    };
+    let err = create_user(&runner, &args).unwrap_err();
+    assert!(err.to_string().contains("grp_superadmin"));
+}
