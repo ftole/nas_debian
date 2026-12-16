@@ -33,8 +33,8 @@
 
     <rect x="14" y="134" width="180" height="78" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
     <text x="24" y="155" fill="#f8fafc" font-size="11.5" font-weight="600">Linux Remoto (SSH)</text>
-    <text x="24" y="173" fill="#94a3b8" font-size="10">Llave Ed25519 / sshpass</text>
-    <text x="24" y="189" fill="#94a3b8" font-size="10">Política TOFU verificada</text>
+    <text x="24" y="173" fill="#94a3b8" font-size="10">Ed25519 / sshpass -f</text>
+    <text x="24" y="189" fill="#94a3b8" font-size="10">TOFU + rsync -s seguro</text>
 
     <rect x="14" y="224" width="180" height="86" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
     <text x="24" y="245" fill="#f8fafc" font-size="11.5" font-weight="600">Local y Secretos</text>
@@ -76,8 +76,8 @@
     <rect x="14" y="44" width="180" height="134" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
     <text x="24" y="65" fill="#f8fafc" font-size="11.5" font-weight="600">Área Temporal Aislada</text>
     <text x="24" y="85" fill="#38bdf8" font-size="10">.inprogress_YYYY-MM-DD</text>
-    <text x="24" y="105" fill="#94a3b8" font-size="10">rsync --link-dest preserva</text>
-    <text x="24" y="122" fill="#94a3b8" font-size="10">ACLs, xattrs y UID/GID</text>
+    <text x="24" y="105" fill="#94a3b8" font-size="10">rsync --link-dest (--no-o/-g</text>
+    <text x="24" y="122" fill="#94a3b8" font-size="10">CIFS), ACLs, xattrs y IDs</text>
     <text x="24" y="142" fill="#10b981" font-size="10">Sin cambios = hardlink (0 B)</text>
     <text x="24" y="160" fill="#94a3b8" font-size="10">Progreso y ETA en tiempo real</text>
 
@@ -98,7 +98,7 @@
 
     <rect x="14" y="44" width="182" height="124" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
     <text x="24" y="65" fill="#f8fafc" font-size="11.5" font-weight="600">Promoción Atómica</text>
-    <text x="24" y="85" fill="#94a3b8" font-size="10">Solo tras salida exitosa (0):</text>
+    <text x="24" y="85" fill="#94a3b8" font-size="10">Tras rsync válido (0 o 23/24):</text>
     <text x="24" y="104" fill="#10b981" font-size="10">mv .inprogress ➔ snapshot_*</text>
     <text x="24" y="124" fill="#94a3b8" font-size="10">Bloqueo chattr +i al contenedor</text>
     <text x="24" y="142" fill="#94a3b8" font-size="10">(sin mutar inodos internos)</text>
@@ -106,8 +106,8 @@
     <rect x="14" y="180" width="182" height="130" rx="7" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
     <text x="24" y="201" fill="#f8fafc" font-size="11.5" font-weight="600">Retención &amp; Permanentes</text>
     <text x="24" y="221" fill="#94a3b8" font-size="10">• Conserva últimos N snapshots</text>
-    <text x="24" y="240" fill="#94a3b8" font-size="10">• Golden Snapshots (FULL_*):</text>
-    <text x="24" y="257" fill="#38bdf8" font-size="10">  cp -al / --reflink=always</text>
+    <text x="24" y="240" fill="#94a3b8" font-size="10">• Permanentes (FULL_*):</text>
+    <text x="24" y="257" fill="#38bdf8" font-size="10">  local o perm_dest_unit</text>
     <text x="24" y="277" fill="#94a3b8" font-size="10">• Migración dedup idempotente</text>
     <text x="24" y="294" fill="#94a3b8" font-size="10">  con límites RAM/IO cgroups</text>
   </g>
