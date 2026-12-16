@@ -5,7 +5,8 @@ use nas_core::ApiResponse;
 use serde::Deserialize;
 
 use super::{
-    is_master_grp, is_protected_posix_account, run_accounts, valid_grp, valid_username, MemberBody,
+    is_master_grp, is_protected_posix_account, is_target_superadmin, run_accounts, valid_grp,
+    valid_username, MemberBody,
 };
 use crate::extractors::{AdminUser, AuthenticatedUser};
 use crate::routes::common::{audit_ip, bad_request, forbidden, server_error};
@@ -68,21 +69,52 @@ pub async fn user_groups(
 ) -> Response {
     let actor = admin.user().username().to_string();
     let check_user = body.username.clone();
-    let protected = state
-        .run_system_blocking(move || is_protected_posix_account(&check_user))
+    let state_for_check = state.clone();
+    let (protected, target_is_super) = state
+        .run_system_blocking(move || {
+            (
+                is_protected_posix_account(&check_user),
+                is_target_superadmin(&state_for_check, &check_user),
+            )
+        })
         .await
-        .unwrap_or(true);
+        .unwrap_or((true, false));
     if !valid_username(&body.username) || protected || !valid_grp(&body.group) {
         return bad_request("usuario o grupo inválido");
     }
-    if body.group == "grp_superadmin" {
-        return forbidden("el grupo grp_superadmin es inmutable");
+    if body.group == "grp_superadmin" || is_master_grp(&body.group) {
+        audit_ip(
+            &state,
+            &headers,
+            &actor,
+            "user_groups",
+            &format!("{}:{}", body.username, body.group),
+            "DENIED",
+            "grupo reservado del sistema",
+        )
+        .await;
+        return forbidden(
+            "los grupos especiales del sistema se gestionan mediante el rol del usuario",
+        );
+    }
+    if target_is_super && !admin.is_superadmin() {
+        audit_ip(
+            &state,
+            &headers,
+            &actor,
+            "user_groups",
+            &format!("{}:{}", body.username, body.group),
+            "DENIED",
+            "requiere superadministrador",
+        )
+        .await;
+        return forbidden("solo el superadministrador puede modificar los grupos de esa cuenta");
     }
 
-    let action = if body.action == "add" {
-        "add-member"
-    } else {
-        "remove-member"
+    let action = match body.action.trim() {
+        "add" => "add-member",
+        "remove" => "remove-member",
+        _ => return bad_request("acción inválida: usa 'add' o 'remove'"),
     };
     let username = body.username.clone();
     let group = body.group.clone();
