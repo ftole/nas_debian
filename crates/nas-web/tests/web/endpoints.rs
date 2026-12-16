@@ -467,7 +467,7 @@ async fn system_updates_y_applications_usan_metadatos_ed25519_y_rust() {
 
     let response = app
         .clone()
-        .oneshot(get("/api/system/updates", &cookie))
+        .oneshot(get("/api/system/updates?local=1", &cookie))
         .await
         .expect("updates");
     assert_eq!(response.status(), StatusCode::OK);
@@ -514,7 +514,7 @@ async fn system_updates_prioriza_current_version_json() {
     let cookie = cookie_for(&app).await;
 
     let response = app
-        .oneshot(get("/api/system/updates", &cookie))
+        .oneshot(get("/api/system/updates?local=1", &cookie))
         .await
         .expect("updates");
     assert_eq!(response.status(), StatusCode::OK);
