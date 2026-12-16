@@ -493,42 +493,67 @@ pub fn restore_backup(
                         .timeout(timeout),
                 )?
             } else {
-                let cred = task_info.cred_file.as_deref().unwrap_or_default();
-                let mut pass = String::new();
+                let cred = task_info.cred_file.as_deref().unwrap_or_default().trim();
+                let mut cred_canon_opt: Option<PathBuf> = None;
                 if !cred.is_empty() {
+                    let meta = std::fs::symlink_metadata(cred).map_err(|e| {
+                        NasError::Denied(format!("archivo de credenciales SSH inaccesible: {e}"))
+                    })?;
+                    if meta.file_type().is_symlink() {
+                        return Err(NasError::Denied(
+                            "por seguridad, el archivo de credenciales SSH no puede ser symlink"
+                                .into(),
+                        ));
+                    }
                     let cred_base = std::fs::canonicalize("/etc/backup-credentials")
                         .unwrap_or_else(|_| PathBuf::from("/etc/backup-credentials"));
-                    if let Ok(cred_canon) = std::fs::canonicalize(cred) {
-                        if cred_canon.starts_with(&cred_base) && cred_canon.is_file() {
-                            if let Ok(c) = std::fs::read_to_string(&cred_canon) {
-                                pass = c.lines().next().unwrap_or("").trim().to_string();
-                            }
-                        }
+                    let cred_canon = std::fs::canonicalize(cred).map_err(|e| {
+                        NasError::Denied(format!("no se pudo resolver credencial SSH: {e}"))
+                    })?;
+                    if !cred_canon.starts_with(&cred_base) || !cred_canon.is_file() {
+                        return Err(NasError::Denied(
+                            "credencial SSH fuera de /etc/backup-credentials".into(),
+                        ));
                     }
+                    cred_canon_opt = Some(cred_canon);
                 }
                 let ssh_cmd = nas_ssh::rsync_ssh_command(task_info.src_port, None);
-                let mut spec = CommandSpec::new("sshpass")
-                    .args([
-                        "-e",
-                        "rsync",
-                        "-aAXH",
-                        "-s",
-                        "--numeric-ids",
-                        "--safe-links",
-                        "--timeout=300",
-                        "-e",
-                        &ssh_cmd,
-                        &format!("{}/", snap_path.display()),
-                        &format!("{user}@{ip}:{path}/"),
-                    ])
-                    .timeout(timeout);
-                let safe_runner = if !pass.is_empty() {
-                    spec = spec.env("SSHPASS", &pass);
-                    runner.clone().with_secret(&pass)
+                let src_arg = format!("{}/", snap_path.display());
+                let dst_arg = format!("{user}@{ip}:{path}/");
+                let spec = if let Some(ref cred_canon) = cred_canon_opt {
+                    let cred_str = cred_canon.to_string_lossy().to_string();
+                    CommandSpec::new("sshpass")
+                        .args([
+                            "-f",
+                            &cred_str,
+                            "rsync",
+                            "-aAXH",
+                            "-s",
+                            "--numeric-ids",
+                            "--safe-links",
+                            "--timeout=300",
+                            "-e",
+                            &ssh_cmd,
+                            &src_arg,
+                            &dst_arg,
+                        ])
+                        .timeout(timeout)
                 } else {
-                    runner.clone()
+                    CommandSpec::new("rsync")
+                        .args([
+                            "-aAXH",
+                            "-s",
+                            "--numeric-ids",
+                            "--safe-links",
+                            "--timeout=300",
+                            "-e",
+                            &ssh_cmd,
+                            &src_arg,
+                            &dst_arg,
+                        ])
+                        .timeout(timeout)
                 };
-                safe_runner.run(&spec)?
+                runner.run(&spec)?
             };
 
             if res.is_success() || res.code == 24 || res.code == 23 {
