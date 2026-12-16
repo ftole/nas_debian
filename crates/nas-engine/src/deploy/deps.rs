@@ -45,6 +45,7 @@ pub const BASE_RUNTIME_PACKAGES: &[&str] = &[
     "rsync",
     "openssh-client",
     "sshpass",
+    "iproute2",
     "sqlite3",
     "python3",
     "nginx-light",
@@ -166,6 +167,7 @@ mod tests {
             "psmisc",
             "logrotate",
             "aide",
+            "iproute2",
         ] {
             assert!(BASE_RUNTIME_PACKAGES.contains(&required));
         }
