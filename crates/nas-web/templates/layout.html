@@ -232,6 +232,7 @@
 
         <div class="nav-section-title">ALMACENAMIENTO Y RECURSOS</div>
 
+<!--IF:role_has_shares-->
         <div class="nav-item %%active_shares%%" data-view="shares">
           <div class="nav-item-left">
             <svg class="icon"><use href="#icon-folder"></use></svg>
@@ -239,6 +240,7 @@
           </div>
           <span class="nav-badge" id="badge-shares">...</span>
         </div>
+<!--ENDIF-->
 
 <!--IF:role_has_backups-->
         <div class="nav-item %%active_backups%%" data-view="backups">
@@ -346,9 +348,11 @@
             <p>Servidor NAS departamental & Central de copias de seguridad de alta resiliencia</p>
           </div>
           <div class="page-head-actions">
+<!--IF:role_has_shares-->
             <button class="btn btn-primary" onclick="switchView('shares'); openNewShare();">
               <svg class="icon"><use href="#icon-plus"></use></svg> Nueva red compartida
             </button>
+<!--ENDIF-->
 <!--IF:role_has_backups-->
             <button class="btn btn-secondary" onclick="switchView('backups'); openModal('modal-new-backup');">
               <svg class="icon"><use href="#icon-shield"></use></svg> Nuevo respaldo
@@ -446,10 +450,12 @@
               <h3><svg class="icon"><use href="#icon-wrench"></use></svg> Operaciones frecuentes</h3>
             </div>
             <div class="panel-card-body" style="display:flex; flex-direction:column; gap:10px;">
+<!--IF:role_has_shares-->
               <button class="btn btn-secondary" style="justify-content:flex-start;" onclick="switchView('shares'); openNewShare();">
                 <svg class="icon" style="color:var(--accent-primary);"><use href="#icon-folder"></use></svg>
                 <span>Crear nueva carpeta compartida en Samba con ACLs granulares</span>
               </button>
+<!--ENDIF-->
               <button class="btn btn-secondary" style="justify-content:flex-start;" onclick="switchView('users'); openNewUser();">
                 <svg class="icon" style="color:var(--accent-primary);"><use href="#icon-users"></use></svg>
                 <span>Dar de alta un usuario y sincronizar credenciales smbpasswd</span>
