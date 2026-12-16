@@ -79,6 +79,16 @@ fn prepared_zips() -> &'static Mutex<HashMap<String, PreparedZip>> {
     STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// Libera elementos (p. ej. archivos temporales ZIP) fuera del reactor Tokio.
+fn drop_off_reactor<T: Send + 'static>(items: T) {
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) => {
+            drop(handle.spawn_blocking(move || drop(items)));
+        }
+        Err(_) => drop(items),
+    }
+}
+
 fn store_prepared_zip(owner: &str, temp_file: TempFile, filename: String, size: u64) -> String {
     let token = random_hex();
     let now = Instant::now();
@@ -118,7 +128,7 @@ fn store_prepared_zip(owner: &str, temp_file: TempFile, filename: String, size: 
             },
         );
     }
-    drop(dropped);
+    drop_off_reactor(dropped);
     token
 }
 
@@ -145,14 +155,18 @@ fn take_prepared_zip(token: &str, owner: &str) -> Option<PreparedZip> {
         };
         (res, expired)
     };
-    drop(expired);
+    drop_off_reactor(expired);
     res
 }
 
 async fn stream_zip_temp(temp_file: TempFile, file_size: u64, zip_filename: &str) -> Response {
     let tokio_file = match tokio::fs::File::open(temp_file.path()).await {
         Ok(f) => f,
-        Err(e) => return error_response(NasError::io(temp_file.path(), e)),
+        Err(e) => {
+            let err = NasError::io(temp_file.path(), e);
+            drop_off_reactor(temp_file);
+            return error_response(err);
+        }
     };
 
     let stream = crate::files::CleaningReaderStream::new(tokio_file, temp_file);
