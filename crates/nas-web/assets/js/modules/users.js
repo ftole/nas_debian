@@ -180,6 +180,10 @@ async function updateEffectiveAccessPreview(isEdit) {
     previewBox.innerHTML = '<em style="color:var(--text-muted); font-size:12px;">Acceso Samba desactivado (sin acceso a recursos de red).</em>';
     return;
   }
+  if (window.NAS_SERVER_ROLE === 'BACKUP') {
+    previewBox.innerHTML = '<em style="color:var(--text-muted); font-size:12px;">El rol BACKUP no expone recursos compartidos Samba.</em>';
+    return;
+  }
 
   if (!_permData || !_permData.shares || !_permData.shares.length) {
     try {
@@ -462,9 +466,9 @@ function renderUsersTableBody() {
       <td>${u.is_samba ? (u.samba_enabled !== false ? '<span class="badge badge-ok">Sync</span>' : '<span class="badge badge-warn">SMB Deshab</span>') : '<span class="badge badge-gray">Sin SMB</span>'}</td>
       <td style="text-align:right; white-space:nowrap;">
         ${canManage ? `
-          <button class="btn btn-secondary btn-sm" title="Editar" onclick="openEditUser('${escapeHtml(u.username)}')"><svg class="icon icon-sm"><use href="#icon-edit"></use></svg></button>
-          <button class="btn btn-secondary btn-sm" title="${netEnabled ? 'Suspender acceso a red' : 'Reactivar acceso a red'}" onclick="toggleUser('${escapeHtml(u.username)}', ${netEnabled ? 'false' : 'true'})"><svg class="icon icon-sm"><use href="#icon-${netEnabled ? 'lock' : 'unlock'}"></use></svg></button>
-          <button class="btn btn-secondary btn-sm" style="color:var(--accent-danger);" title="Eliminar" onclick="deleteUser('${escapeHtml(u.username)}')"><svg class="icon icon-sm"><use href="#icon-trash"></use></svg></button>
+          <button class="btn btn-secondary btn-sm" title="Editar" data-username="${escapeHtml(u.username)}" onclick="openEditUser(this.dataset.username)"><svg class="icon icon-sm"><use href="#icon-edit"></use></svg></button>
+          <button class="btn btn-secondary btn-sm" title="${netEnabled ? 'Suspender acceso a red' : 'Reactivar acceso a red'}" data-username="${escapeHtml(u.username)}" data-enable="${netEnabled ? 'false' : 'true'}" onclick="toggleUser(this.dataset.username, this.dataset.enable === 'true')"><svg class="icon icon-sm"><use href="#icon-${netEnabled ? 'lock' : 'unlock'}"></use></svg></button>
+          <button class="btn btn-secondary btn-sm" style="color:var(--accent-danger);" title="Eliminar" data-username="${escapeHtml(u.username)}" onclick="deleteUser(this.dataset.username)"><svg class="icon icon-sm"><use href="#icon-trash"></use></svg></button>
         ` : `<span class="badge badge-gray">${isProtected ? (u.is_superadmin ? 'Inmutable' : 'Protegida') : 'Solo lectura'}</span>`}
       </td>
     </tr>`;
