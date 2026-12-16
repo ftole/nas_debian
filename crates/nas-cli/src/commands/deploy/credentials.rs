@@ -217,13 +217,12 @@ pub fn write_artifacts(
             std::fs::create_dir_all(parent)
                 .map_err(|error| format!("no se pudo crear {}: {error}", parent.display()))?;
         }
-        std::fs::write(path, &artifact.content)
-            .map_err(|error| format!("no se pudo escribir {}: {error}", path.display()))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(artifact.mode));
-        }
+        nas_engine::helpers::samba::atomic_install_bytes(
+            path,
+            artifact.content.as_bytes(),
+            artifact.mode,
+        )
+        .map_err(|error| format!("no se pudo escribir {}: {error}", path.display()))?;
     }
     Ok(())
 }
