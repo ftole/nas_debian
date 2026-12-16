@@ -289,7 +289,7 @@ _hook_post_actualizacion() {
 
     # 4. Recompilar e instalar la plataforma Rust y sincronizar packaging/install.sh
     export PATH="/root/.cargo/bin:$PATH"
-    if [ "${EUID:-$(id -u)}" -eq 0 ] && [ -f "$PROJECT_ROOT/Cargo.toml" ] && command -v cargo >/dev/null 2>&1; then
+    if [ "${EUID:-$(id -u)}" -eq 0 ] && [ -f "$PROJECT_ROOT/Cargo.toml" ]; then
         local upd_jobs="${CARGO_BUILD_JOBS:-}"
         if [ -z "$upd_jobs" ]; then
             local upd_cpus upd_avail upd_mem_jobs upd_cpu_jobs
@@ -306,17 +306,37 @@ _hook_post_actualizacion() {
             [ "$upd_mem_jobs" -lt "$upd_jobs" ] && upd_jobs="$upd_mem_jobs"
             [ "$upd_jobs" -lt 1 ] && upd_jobs=1
         fi
-        local build_ok=0
-        if command -v ionice >/dev/null 2>&1; then
-            ( cd "$PROJECT_ROOT" && CARGO_BUILD_JOBS="$upd_jobs" nice -n 10 ionice -c 2 -n 7 cargo build --release --locked --workspace >/dev/null 2>&1 ) && build_ok=1
-        else
-            ( cd "$PROJECT_ROOT" && CARGO_BUILD_JOBS="$upd_jobs" nice -n 10 cargo build --release --locked --workspace >/dev/null 2>&1 ) && build_ok=1
+        local upd_target_dir="${CARGO_TARGET_DIR:-}"
+        if [ -z "$upd_target_dir" ]; then
+            if command -v mountpoint >/dev/null 2>&1 && mountpoint -q /srv/nas 2>/dev/null; then
+                upd_target_dir="/srv/nas/.nas_staging/cargo-target"
+            else
+                upd_target_dir="/var/tmp/nas-cargo-target"
+            fi
+        fi
+        local upd_tmp_dir="$upd_target_dir/tmp"
+        install -d -m 0755 "$upd_target_dir" "$upd_tmp_dir" 2>/dev/null || true
+        local repo_owner build_ok=0
+        repo_owner="$(stat -c '%U' "$PROJECT_ROOT/Cargo.toml" 2>/dev/null || echo root)"
+        if [ "$repo_owner" != "root" ] && [ -n "$repo_owner" ] && id -u "$repo_owner" >/dev/null 2>&1; then
+            chown -R "$repo_owner" "$upd_target_dir" 2>/dev/null || true
+            local owner_path="/home/$repo_owner/.cargo/bin:/usr/local/cargo/bin:$PATH"
+            if command -v ionice >/dev/null 2>&1; then
+                ( cd "$PROJECT_ROOT" && sudo -u "$repo_owner" -H env PATH="$owner_path" CARGO_TARGET_DIR="$upd_target_dir" TMPDIR="$upd_tmp_dir" CARGO_BUILD_JOBS="$upd_jobs" nice -n 10 ionice -c 2 -n 7 cargo build --release --locked --workspace >/dev/null 2>&1 ) && build_ok=1
+            else
+                ( cd "$PROJECT_ROOT" && sudo -u "$repo_owner" -H env PATH="$owner_path" CARGO_TARGET_DIR="$upd_target_dir" TMPDIR="$upd_tmp_dir" CARGO_BUILD_JOBS="$upd_jobs" nice -n 10 cargo build --release --locked --workspace >/dev/null 2>&1 ) && build_ok=1
+            fi
+        elif command -v cargo >/dev/null 2>&1; then
+            if command -v ionice >/dev/null 2>&1; then
+                ( cd "$PROJECT_ROOT" && CARGO_TARGET_DIR="$upd_target_dir" TMPDIR="$upd_tmp_dir" CARGO_BUILD_JOBS="$upd_jobs" nice -n 10 ionice -c 2 -n 7 cargo build --release --locked --workspace >/dev/null 2>&1 ) && build_ok=1
+            else
+                ( cd "$PROJECT_ROOT" && CARGO_TARGET_DIR="$upd_target_dir" TMPDIR="$upd_tmp_dir" CARGO_BUILD_JOBS="$upd_jobs" nice -n 10 cargo build --release --locked --workspace >/dev/null 2>&1 ) && build_ok=1
+            fi
         fi
         if [ "$build_ok" -eq 1 ]; then
             if [ -f "$PROJECT_ROOT/packaging/install.sh" ]; then
-                bash "$PROJECT_ROOT/packaging/install.sh" --no-nginx >/dev/null 2>&1 || true
+                BUILD_DIR="$upd_target_dir/release" bash "$PROJECT_ROOT/packaging/install.sh" --no-nginx >/dev/null 2>&1 || true
             else
-                local upd_target_dir="${CARGO_TARGET_DIR:-$PROJECT_ROOT/target}"
                 for bin in nas nas-web nas-tui nasctl nas-dev; do
                     if [ -f "$upd_target_dir/release/$bin" ]; then
                         install -m 0755 "$upd_target_dir/release/$bin" "/usr/local/bin/$bin" 2>/dev/null || true
