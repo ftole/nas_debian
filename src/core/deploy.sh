@@ -603,8 +603,9 @@ cat << 'AUDIT_EOF' > /etc/audit/rules.d/nas.rules
 # Auditoría de accesos a credenciales de respaldos corporativos
 -w /etc/backup-credentials/ -p rwa -k backup_credentials
 
-# Auditoría de ejecuciones de la terminal administrativa segura
+# Auditoría de ejecuciones de la terminal administrativa segura y helpers root
 -w /usr/local/sbin/nas-terminal -p x -k nas_terminal
+-w /usr/local/bin/nas -p x -k nas_cli_exec
 AUDIT_EOF
 
     if command -v augenrules &>/dev/null; then
