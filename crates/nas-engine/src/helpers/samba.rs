@@ -8,14 +8,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use nas_core::{NasError, NasResult};
 use nas_exec::{CommandSpec, Runner};
 
-/// Escribe `bytes` en un temporal `O_EXCL` en el mismo directorio que `target`, sincroniza
-/// a disco (`sync_all`) y reemplaza `target` mediante `rename` atómico POSIX.
-fn atomic_install_bytes(target: &Path, bytes: &[u8], mode: u32) -> NasResult<()> {
-    let parent = target.parent().unwrap_or_else(|| Path::new("/"));
-    let base = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file");
+/// Crea un archivo temporal `O_EXCL` en `dir` con permisos `mode`, escribe `bytes` y
+/// sincroniza a disco (`sync_all`), devolviendo la ruta del temporal creado.
+pub fn create_unique_temp_in_dir(
+    dir: &Path,
+    prefix: &str,
+    bytes: &[u8],
+    mode: u32,
+) -> NasResult<std::path::PathBuf> {
     let pid = std::process::id();
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -25,7 +25,7 @@ fn atomic_install_bytes(target: &Path, bytes: &[u8], mode: u32) -> NasResult<()>
     let mut tmp_path = None;
     let mut file = None;
     for attempt in 0..32u32 {
-        let candidate = parent.join(format!(".{base}.tmp.{pid}.{nanos}.{attempt}"));
+        let candidate = dir.join(format!(".{prefix}.tmp.{pid}.{nanos}.{attempt}"));
         let mut opts = OpenOptions::new();
         opts.write(true).create_new(true);
         #[cfg(unix)]
@@ -42,8 +42,8 @@ fn atomic_install_bytes(target: &Path, bytes: &[u8], mode: u32) -> NasResult<()>
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => {
                 return Err(NasError::Denied(format!(
-                    "no se pudo crear temporal atómico para {}: {e}",
-                    target.display()
+                    "no se pudo crear temporal atómico en {}: {e}",
+                    dir.display()
                 )));
             }
         }
@@ -51,8 +51,8 @@ fn atomic_install_bytes(target: &Path, bytes: &[u8], mode: u32) -> NasResult<()>
 
     let (Some(tmp), Some(mut f)) = (tmp_path, file) else {
         return Err(NasError::Denied(format!(
-            "no se pudo asignar temporal atómico para {}",
-            target.display()
+            "no se pudo asignar temporal atómico en {}",
+            dir.display()
         )));
     };
 
@@ -61,7 +61,7 @@ fn atomic_install_bytes(target: &Path, bytes: &[u8], mode: u32) -> NasResult<()>
         let _ = std::fs::remove_file(&tmp);
         return Err(NasError::Denied(format!(
             "error al escribir temporal {}: {e}",
-            target.display()
+            tmp.display()
         )));
     }
     drop(f);
@@ -71,6 +71,19 @@ fn atomic_install_bytes(target: &Path, bytes: &[u8], mode: u32) -> NasResult<()>
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode));
     }
+
+    Ok(tmp)
+}
+
+/// Escribe `bytes` en un temporal `O_EXCL` en el mismo directorio que `target`, sincroniza
+/// a disco (`sync_all`) y reemplaza `target` mediante `rename` atómico POSIX.
+pub fn atomic_install_bytes(target: &Path, bytes: &[u8], mode: u32) -> NasResult<()> {
+    let parent = target.parent().unwrap_or_else(|| Path::new("/"));
+    let base = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("file");
+    let tmp = create_unique_temp_in_dir(parent, base, bytes, mode)?;
 
     if let Err(e) = std::fs::rename(&tmp, target) {
         let _ = std::fs::remove_file(&tmp);
