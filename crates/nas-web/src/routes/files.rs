@@ -192,6 +192,9 @@ pub struct FilesQuery {
     /// Token asociado a un ZIP ya comprimido en staging (descarga directa sin `res.blob()`).
     #[serde(default)]
     pub token: Option<String>,
+    /// Término de búsqueda recursiva para `/api/files/search`.
+    #[serde(default)]
+    pub q: String,
 }
 
 /// Cuerpo con una única ruta o con nombre.
@@ -255,7 +258,13 @@ pub const MAX_UPLOAD_FILE_SIZE: u64 = 50 * 1024 * 1024 * 1024;
 
 pub fn file_root_for(state: &AppState, root: Option<&str>) -> Result<FileRoot, Box<Response>> {
     let requested = root.unwrap_or("").trim();
-    let base = if requested.is_empty() || requested == "nas" || requested == "principal" {
+    let base = if requested.is_empty() {
+        if state.role.has_shares() {
+            state.paths.data_root.clone()
+        } else {
+            state.paths.data_root.join("BACKUPS_HISTORICOS")
+        }
+    } else if requested == "nas" || requested == "principal" {
         state.paths.data_root.clone()
     } else if requested == "backups" {
         if !state.role.has_backups() {
@@ -264,6 +273,13 @@ pub fn file_root_for(state: &AppState, root: Option<&str>) -> Result<FileRoot, B
             )));
         }
         state.paths.data_root.join("BACKUPS_HISTORICOS")
+    } else if requested == "permanent" || requested == "backups_permanentes" {
+        if !state.role.has_backups() {
+            return Err(Box::new(forbidden(
+                "el rol ARCHIVOS no expone respaldos permanentes",
+            )));
+        }
+        state.paths.data_root.join("BACKUPS_PERMANENTES")
     } else {
         let unit_id = requested.strip_prefix("unidades/").unwrap_or(requested);
         if !nas_engine::storage_ops::valid_name(unit_id) {
@@ -584,6 +600,121 @@ pub async fn files_list_rooted(
     }
 }
 
+/// Calcula en segundo plano el peso real en disco de las subcarpetas del directorio actual.
+pub async fn files_dir_sizes(
+    State(state): State<AppState>,
+    _user: AuthenticatedUser,
+    Query(query): Query<FilesQuery>,
+) -> Response {
+    let root = match file_root_for_async(&state, query.root.as_deref()).await {
+        Ok(root) => root,
+        Err(response) => return *response,
+    };
+    let path = query.path;
+
+    match state
+        .run_heavy_blocking(move || {
+            let dir = root.resolve(&path)?;
+            if !dir.is_dir() {
+                return Err(NasError::NotFound(format!("no es un directorio: {path}")));
+            }
+            let base_rel = path.trim_matches('/').to_string();
+            let mut subdirs = Vec::new();
+            for item in std::fs::read_dir(&dir).map_err(|e| NasError::io(&dir, e))? {
+                let Ok(item) = item else { continue };
+                let name = item.file_name().to_string_lossy().to_string();
+                if name == ".trash"
+                    || name == ".nas_staging"
+                    || name == ".tmp_zip"
+                    || name.starts_with(".upload-")
+                    || (name.starts_with("zip_") && name.ends_with(".tmp"))
+                {
+                    continue;
+                }
+                let item_path = item.path();
+                let Ok(meta) = std::fs::symlink_metadata(&item_path) else {
+                    continue;
+                };
+                if !meta.file_type().is_symlink() && meta.is_dir() {
+                    let rel = if base_rel.is_empty() {
+                        name
+                    } else {
+                        format!("{base_rel}/{name}")
+                    };
+                    subdirs.push((rel, item_path));
+                }
+            }
+            subdirs.sort_by(|a, b| a.0.cmp(&b.0));
+
+            let sizes = crate::files::compute_real_dir_sizes(&subdirs);
+            let formatted: HashMap<String, serde_json::Value> = sizes
+                .into_iter()
+                .map(|(rel, bytes)| {
+                    (
+                        rel,
+                        serde_json::json!({
+                            "size_bytes": bytes,
+                            "size_formatted": crate::legacy::human_bytes(bytes),
+                        }),
+                    )
+                })
+                .collect();
+            Ok::<_, NasError>(serde_json::json!({ "sizes": formatted }))
+        })
+        .await
+    {
+        Ok(Ok(payload)) => {
+            axum::Json(ApiResponse::ok(payload, "Tamaños reales de carpetas")).into_response()
+        }
+        Ok(Err(error)) => error_response(error),
+        Err(_) => server_error("cálculo de tamaños interrumpido"),
+    }
+}
+
+/// Busca archivos y carpetas de forma recursiva dentro de la raíz seleccionada.
+pub async fn files_search(
+    State(state): State<AppState>,
+    _user: AuthenticatedUser,
+    Query(query): Query<FilesQuery>,
+) -> Response {
+    let q = query.q.trim().to_string();
+    if q.is_empty() || q.len() > 128 || q.chars().any(char::is_control) {
+        return bad_request("término de búsqueda inválido (1..128 caracteres)");
+    }
+
+    let root = match file_root_for_async(&state, query.root.as_deref()).await {
+        Ok(root) => root,
+        Err(response) => return *response,
+    };
+    let path = query.path;
+
+    match state
+        .run_system_blocking(move || {
+            let (entries, truncated) =
+                root.search(&path, &q, 200, 40_000, Duration::from_secs(4))?;
+            let items: Vec<serde_json::Value> = entries
+                .iter()
+                .map(|entry| crate::legacy::file_item(&root, &path, entry))
+                .collect();
+            let total = items.len();
+            Ok::<_, NasError>(serde_json::json!({
+                "query": q,
+                "current_path": path,
+                "items": items,
+                "total_items": total,
+                "truncated": truncated,
+            }))
+        })
+        .await
+    {
+        Ok(Ok(payload)) => {
+            axum::Json(ApiResponse::ok(payload, "Resultados de búsqueda")).into_response()
+        }
+        Ok(Err(error)) => error_response(error),
+        Err(_) => server_error("búsqueda de archivos interrumpida"),
+    }
+}
+
 /// Router del dominio de archivos (parte 1).
 pub fn router() -> Router<crate::AppState> {
     use axum::routing::{get, post};
@@ -592,6 +723,8 @@ pub fn router() -> Router<crate::AppState> {
         .route("/api/files/download", get(files_download))
         .route("/api/files/zip", get(files_zip))
         .route("/api/files/list", get(files_list_rooted))
+        .route("/api/files/dir-sizes", get(files_dir_sizes))
+        .route("/api/files/search", get(files_search))
         .route("/api/files/create", post(files_create))
         .route("/api/files/move", post(files_move))
         .route("/api/files/mkdir", post(files_mkdir))
