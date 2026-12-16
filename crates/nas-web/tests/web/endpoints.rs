@@ -221,7 +221,7 @@ async fn terminal_exige_superadministrador_y_valida_geometria() {
 
 #[tokio::test]
 async fn backup_run_exige_confirmacion_y_tarea_valida() {
-    let (app, _dir) = app_with_fixtures(ServerRole::Arquivos, Some(("demo", LOCAL_RUNNER)));
+    let (app, _dir) = app_with_fixtures(ServerRole::ArquivosBackup, Some(("demo", LOCAL_RUNNER)));
     let cookie = cookie_for(&app).await;
 
     let response = app
