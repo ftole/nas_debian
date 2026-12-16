@@ -127,8 +127,10 @@ _extraer_bloque_audit() {
     run grep -Eq '^-w /etc/backup-credentials/ -p rwa' "$tmp"
     [ "$status" -eq 0 ]
 
-    # Ejecuciones de /usr/local/sbin/nas-terminal
+    # Ejecuciones de /usr/local/sbin/nas-terminal y /usr/local/bin/nas
     run grep -Eq '^-w /usr/local/sbin/nas-terminal -p x' "$tmp"
+    [ "$status" -eq 0 ]
+    run grep -Eq '^-w /usr/local/bin/nas -p x' "$tmp"
     [ "$status" -eq 0 ]
 
     rm -f "$tmp"
