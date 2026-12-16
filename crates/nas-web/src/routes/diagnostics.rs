@@ -30,7 +30,11 @@ pub async fn diagnostics(State(state): State<AppState>, _user: AuthenticatedUser
             let storage = nas_engine::storage::overview_for(&paths, &runner).ok();
             let counts = crate::legacy::dashboard_counts(&paths);
             let testparm_ok = runner
-                .run(&nas_exec::CommandSpec::new("testparm").arg("-s"))
+                .run(
+                    &nas_exec::CommandSpec::new("testparm")
+                        .arg("-s")
+                        .timeout(std::time::Duration::from_secs(15)),
+                )
                 .map(|output| output.is_success())
                 .unwrap_or(false);
             serde_json::json!({
