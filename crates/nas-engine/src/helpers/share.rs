@@ -21,12 +21,13 @@ pub fn is_valid_unit_name(unit: &str) -> bool {
     crate::validation::is_valid_unit_name(unit)
 }
 
-const PROTECTED_SHARE_SEGMENTS: [&str; 6] = [
+const PROTECTED_SHARE_SEGMENTS: [&str; 7] = [
     "BACKUPS_HISTORICOS",
     "BACKUPS_PERMANENTES",
     "LOGS_BACKUP",
     ".trash",
     ".nas_staging",
+    ".tmp_zip",
     "unidades",
 ];
 
@@ -126,30 +127,31 @@ pub fn create_share_dir(runner: &Runner, name: &str, unit: Option<&str>) -> NasR
     std::fs::create_dir_all(dir_path)
         .map_err(|e| NasError::Denied(format!("no se pudo crear el directorio {dir}: {e}")))?;
     ensure_no_symlink_under_srv_nas(dir_path)?;
-    if let (Ok(canon_root), Ok(canon_dir)) = (
-        std::fs::canonicalize("/srv/nas"),
-        std::fs::canonicalize(dir_path),
-    ) {
-        if !canon_dir.starts_with(&canon_root) || canon_dir == canon_root {
+    let canon_root = std::fs::canonicalize("/srv/nas")
+        .map_err(|e| NasError::Denied(format!("no se pudo resolver /srv/nas: {e}")))?;
+    let canon_dir = std::fs::canonicalize(dir_path)
+        .map_err(|e| NasError::Denied(format!("no se pudo resolver {dir}: {e}")))?;
+    if !canon_dir.starts_with(&canon_root) || canon_dir == canon_root {
+        return Err(NasError::Denied(
+            "el directorio del recurso escapa de /srv/nas".into(),
+        ));
+    }
+    if let Ok(canon_rel) = canon_dir.strip_prefix(&canon_root) {
+        let normalized = format!("/srv/nas/{}", canon_rel.to_string_lossy());
+        if is_protected_share_path(&normalized) {
             return Err(NasError::Denied(
-                "el directorio del recurso escapa de /srv/nas".into(),
+                "ruta protegida del sistema: no se permite crear recursos sobre respaldos, papelera o staging".into(),
             ));
         }
     }
+    let target_dir = canon_dir.to_string_lossy().to_string();
 
-    let had_entries = std::fs::read_dir(dir_path).is_ok_and(|mut it| it.next().is_some());
-
-    // Evitar tormenta recursiva de metadatos (DT-M15): en carpetas ya pobladas
-    // ajustamos solo el contenedor raíz y propagamos ACLs mínimas sin seguir symlinks.
-    let chown_args: Vec<&str> = if had_entries {
-        vec!["root:grp_samba", "--", &dir]
-    } else {
-        vec!["-R", "root:grp_samba", "--", &dir]
-    };
+    // Evitar tormenta recursiva de metadatos (DT-M15): ajustamos únicamente el
+    // contenedor raíz con ACLs de acceso y por defecto.
     runner
         .run(
             &CommandSpec::new("chown")
-                .args(chown_args)
+                .args(["root:grp_samba", "--", &target_dir])
                 .timeout(Duration::from_secs(30)),
         )?
         .ensure_success()?;
@@ -157,7 +159,7 @@ pub fn create_share_dir(runner: &Runner, name: &str, unit: Option<&str>) -> NasR
     runner
         .run(
             &CommandSpec::new("chmod")
-                .args(["2770", "--", &dir])
+                .args(["2770", "--", &target_dir])
                 .timeout(Duration::from_secs(30)),
         )?
         .ensure_success()?;
@@ -168,25 +170,12 @@ pub fn create_share_dir(runner: &Runner, name: &str, unit: Option<&str>) -> NasR
                 "-m",
                 "u:nas-web:rwx,g:grp_samba:rwx,m::rwx,d:u:nas-web:rwx,d:g:grp_samba:rwx,d:m::rwx",
                 "--",
-                &dir,
+                &target_dir,
             ])
             .timeout(Duration::from_secs(30)),
     );
-    if had_entries {
-        let _ = runner.run(
-            &CommandSpec::new("setfacl")
-                .args([
-                    "-RP",
-                    "-m",
-                    "u:nas-web:rwX,g:grp_samba:rwX,d:u:nas-web:rwx,d:g:grp_samba:rwx",
-                    "--",
-                    &dir,
-                ])
-                .timeout(Duration::from_secs(60)),
-        );
-    }
 
-    Ok(dir)
+    Ok(target_dir)
 }
 
 /// Aplica o revoca ACLs POSIX sobre un recurso compartido en `/srv/nas`.
@@ -215,24 +204,25 @@ pub fn apply_share_acl(
             "no existe el directorio del recurso: {path}"
         )));
     }
-    if let (Ok(canon_root), Ok(canon_dir)) = (
-        std::fs::canonicalize("/srv/nas"),
-        std::fs::canonicalize(dir_path),
-    ) {
-        if !canon_dir.starts_with(&canon_root) || canon_dir == canon_root {
+    let canon_root = std::fs::canonicalize("/srv/nas")
+        .map_err(|e| NasError::Denied(format!("no se pudo resolver /srv/nas: {e}")))?;
+    let canon_dir = std::fs::canonicalize(dir_path)
+        .map_err(|e| NasError::Denied(format!("no se pudo resolver {path}: {e}")))?;
+    if !canon_dir.starts_with(&canon_root) || canon_dir == canon_root {
+        return Err(NasError::Denied(
+            "la ruta del recurso escapa de /srv/nas".into(),
+        ));
+    }
+    if let Ok(canon_rel) = canon_dir.strip_prefix(&canon_root) {
+        let normalized = format!("/srv/nas/{}", canon_rel.to_string_lossy());
+        if is_protected_share_path(&normalized) {
             return Err(NasError::Denied(
-                "la ruta del recurso escapa de /srv/nas".into(),
+                "ruta protegida del sistema: no se permite modificar ACLs sobre respaldos, papelera o staging".into(),
             ));
         }
-        if let Ok(canon_rel) = canon_dir.strip_prefix(&canon_root) {
-            let normalized = format!("/srv/nas/{}", canon_rel.to_string_lossy());
-            if is_protected_share_path(&normalized) {
-                return Err(NasError::Denied(
-                    "ruta protegida del sistema: no se permite modificar ACLs sobre respaldos, papelera o staging".into(),
-                ));
-            }
-        }
     }
+    let path_str = canon_dir.to_string_lossy().to_string();
+    let path = path_str.as_str();
 
     let principal = principal.trim().trim_start_matches('@');
     let entry = if crate::validation::is_valid_group_name(principal) {
@@ -438,7 +428,17 @@ mod tests {
         )
         .is_err());
         assert!(apply_share_acl(&runner, "/srv/nas/.nas_staging", "grp_samba", "write").is_err());
+        assert!(apply_share_acl(&runner, "/srv/nas/.tmp_zip", "grp_samba", "write").is_err());
+        assert!(apply_share_acl(
+            &runner,
+            "/srv/nas/unidades/u1/.tmp_zip",
+            "grp_samba",
+            "write"
+        )
+        .is_err());
         assert!(create_share_dir(&runner, "BACKUPS_HISTORICOS", None).is_err());
+        assert!(create_share_dir(&runner, ".tmp_zip", None).is_err());
+        assert!(create_share_dir(&runner, ".tmp_zip", Some("u1")).is_err());
         assert!(create_share_dir(&runner, "unidades", None).is_err());
     }
 
