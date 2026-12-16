@@ -33,21 +33,46 @@ jobs:
             TAG_NAME="${GITHUB_REF_NAME}"
           fi
           VERSION="${TAG_NAME#v}"
+          CARGO_VER="$(awk -F'"' '/^version = /{print $2; exit}' Cargo.toml)"
+          if [ "${VERSION}" != "${CARGO_VER}" ]; then
+            echo "[-] La versión del tag (${VERSION}) no coincide con Cargo.toml (${CARGO_VER})" >&2
+            exit 1
+          fi
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "Tag: ${TAG_NAME}, Version: ${VERSION}"
 
       - name: Instalar toolchain estable de Rust
-        uses: dtolnay/rust-toolchain@stable
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustc --version
+          cargo --version
 
-      - name: Ejecutar pruebas del workspace
-        run: cargo test --workspace --locked
+      - name: Configurar Node.js y BATS para puertas CI
+        run: sudo apt-get update && sudo apt-get install -y bats nodejs shellcheck
 
-      - name: Compilar binarios en release
-        run: cargo build --workspace --release --locked
-
-      - name: Validar empaquetado
-        run: bash packaging/verify.sh
+      - name: Ejecutar puertas CI completas (Bash, JS, Rust, Empaquetado y Paridad)
+        run: |
+          set -euo pipefail
+          find src scripts packaging -type f -name "*.sh" -print0 | xargs -0 -n1 bash -n
+          bash -n install.sh
+          find src scripts packaging -type f -name "*.sh" -print0 | xargs -0 shellcheck -x
+          shellcheck -x install.sh packaging/nas-accounts packaging/nas-backup-manage packaging/nas-samba-apply packaging/nas-share-acl packaging/nas-share-dir packaging/nas-storage-apply packaging/nas-terminal
+          if grep -RIn --exclude-dir=legacy --exclude-dir=tests --include="*.py" --include="*.sh" --include="*.rs" "StrictHostKeyChecking=no" src install.sh scripts crates packaging \
+              || grep -FIn "StrictHostKeyChecking=no" packaging/nas-accounts packaging/nas-backup-manage packaging/nas-samba-apply packaging/nas-share-acl packaging/nas-share-dir packaging/nas-storage-apply packaging/nas-terminal; then
+            echo "[-] Detectado StrictHostKeyChecking=no" >&2
+            exit 1
+          fi
+          bats -t tests/*.bats
+          find crates/nas-web/assets/js -type f -name "*.js" -print0 | xargs -0 -n1 node --check
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+          cargo build --workspace --release --locked
+          bash packaging/verify.sh
+          python3 scripts/parity_extract.py --check
+          python3 scripts/qa_ui_audit.py --static
 
       - name: Preparar clave pública Ed25519 antes de empaquetar
         env:
@@ -67,7 +92,7 @@ jobs:
           PUB_TMP="$(mktemp)"
           trap 'rm -f "$KEY_TMP" "$PUB_TMP"' EXIT
           printf '%s' "${NAS_RELEASE_KEY}" > "$KEY_TMP"
-          cargo run --quiet -p nas-cli -- update pubkey --key "$KEY_TMP" > "$PUB_TMP"
+          ./target/release/nas update pubkey --key "$KEY_TMP" > "$PUB_TMP"
           RELEASE_PUB_HEX=$(tail -1 "$PUB_TMP" | tr -d '[:space:]')
           if [ -z "${RELEASE_PUB_HEX}" ]; then
             echo "[-] No se pudo derivar la clave pública" >&2
@@ -89,11 +114,11 @@ jobs:
           trap 'rm -f "$KEY_TMP"' EXIT
           printf '%s' "${NAS_RELEASE_KEY}" > "$KEY_TMP"
           cp packaging/release.pub "dist/out/release.pub"
-          cargo run --quiet -p nas-cli -- update sign \
+          ./target/release/nas update sign \
             "dist/out/nas-${VERSION}.json" \
             --out "dist/out/nas-${VERSION}.json" \
             --key "$KEY_TMP"
-          cargo run --quiet -p nas-cli -- update verify \
+          ./target/release/nas update verify \
             "dist/out/nas-${VERSION}.json" \
             --artifact "dist/out/nas_debian-${VERSION}.tar.gz" \
             --pubkey "$(cat packaging/release.pub)"
