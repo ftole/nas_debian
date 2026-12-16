@@ -290,13 +290,36 @@ _hook_post_actualizacion() {
     # 4. Recompilar e instalar la plataforma Rust y sincronizar packaging/install.sh
     export PATH="/root/.cargo/bin:$PATH"
     if [ "${EUID:-$(id -u)}" -eq 0 ] && [ -f "$PROJECT_ROOT/Cargo.toml" ] && command -v cargo >/dev/null 2>&1; then
-        if ( cd "$PROJECT_ROOT" && cargo build --release --locked --workspace >/dev/null 2>&1 ); then
+        local upd_jobs="${CARGO_BUILD_JOBS:-}"
+        if [ -z "$upd_jobs" ]; then
+            local upd_cpus upd_avail upd_mem_jobs upd_cpu_jobs
+            upd_cpus="$(nproc 2>/dev/null || echo 1)"
+            upd_avail="$(awk '/MemAvailable:/ {printf "%d", $2/1024; found=1} END {if (!found) print 2048}' /proc/meminfo 2>/dev/null || echo 2048)"
+            upd_mem_jobs=$(( upd_avail / 1536 ))
+            [ "$upd_mem_jobs" -lt 1 ] && upd_mem_jobs=1
+            if [ "$upd_cpus" -gt 2 ]; then
+                upd_cpu_jobs=$(( upd_cpus - 1 ))
+            else
+                upd_cpu_jobs=1
+            fi
+            upd_jobs="$upd_cpu_jobs"
+            [ "$upd_mem_jobs" -lt "$upd_jobs" ] && upd_jobs="$upd_mem_jobs"
+            [ "$upd_jobs" -lt 1 ] && upd_jobs=1
+        fi
+        local build_ok=0
+        if command -v ionice >/dev/null 2>&1; then
+            ( cd "$PROJECT_ROOT" && CARGO_BUILD_JOBS="$upd_jobs" nice -n 10 ionice -c 2 -n 7 cargo build --release --locked --workspace >/dev/null 2>&1 ) && build_ok=1
+        else
+            ( cd "$PROJECT_ROOT" && CARGO_BUILD_JOBS="$upd_jobs" nice -n 10 cargo build --release --locked --workspace >/dev/null 2>&1 ) && build_ok=1
+        fi
+        if [ "$build_ok" -eq 1 ]; then
             if [ -f "$PROJECT_ROOT/packaging/install.sh" ]; then
                 bash "$PROJECT_ROOT/packaging/install.sh" --no-nginx >/dev/null 2>&1 || true
             else
+                local upd_target_dir="${CARGO_TARGET_DIR:-$PROJECT_ROOT/target}"
                 for bin in nas nas-web nas-tui nasctl nas-dev; do
-                    if [ -f "$PROJECT_ROOT/target/release/$bin" ]; then
-                        install -m 0755 "$PROJECT_ROOT/target/release/$bin" "/usr/local/bin/$bin" 2>/dev/null || true
+                    if [ -f "$upd_target_dir/release/$bin" ]; then
+                        install -m 0755 "$upd_target_dir/release/$bin" "/usr/local/bin/$bin" 2>/dev/null || true
                     fi
                 done
             fi
