@@ -59,7 +59,7 @@ jobs:
       - name: Ejecutar suite del motor de despliegue
         run: |
           set -o pipefail
-          if ! bats -t tests/*.bats 2>&1 | tee /tmp/bats.log; then
+          if ! PATH="$PATH:/usr/sbin" bats -t tests/*.bats 2>&1 | tee /tmp/bats.log; then
             echo "### Resumen de fallos en suite BATS" >> "$GITHUB_STEP_SUMMARY"
             echo '```tap' >> "$GITHUB_STEP_SUMMARY"
             cat /tmp/bats.log >> "$GITHUB_STEP_SUMMARY"
