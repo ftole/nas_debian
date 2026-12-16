@@ -51,19 +51,6 @@ CMD=("$NAS_BIN" uninstall --scope "$SCOPE")
 [ "$PURGE" = "true" ] && CMD+=(--purge)
 [ ${#EXTRA_ARGS[@]} -gt 0 ] && CMD+=("${EXTRA_ARGS[@]}")
 
-if command -v "$NAS_BIN" >/dev/null 2>&1; then
-    exec "${CMD[@]}"
-else
-    echo "  [•] Binario $NAS_BIN no encontrado: aplicando limpieza directa de artefactos..."
-    _referencia_limpieza_os
-    exit 0
-fi
-
-# ==============================================================================
-# BLOQUES Y PLANTILLAS DE REFERENCIA PARA AUDITORÍA Y REGRESIÓN BATS
-# (No ejecutables en tiempo de ejecución nativo tras el exec anterior)
-# ==============================================================================
-
 _referencia_limpieza_os() {
     BACKUP_DIR="/var/backups/nas"
     STAMP="$(date +%Y%m%d_%H%M%S)"
@@ -82,3 +69,15 @@ _referencia_limpieza_os() {
     sysctl --system 2>/dev/null || true
     udevadm control --reload-rules 2>/dev/null || true
 }
+
+if command -v "$NAS_BIN" >/dev/null 2>&1; then
+    exec "${CMD[@]}"
+else
+    if [ "$DRY_RUN" = "true" ]; then
+        echo "  [dry-run] Binario $NAS_BIN no encontrado: se simularía limpieza de artefactos OS."
+        exit 0
+    fi
+    echo "  [•] Binario $NAS_BIN no encontrado: aplicando limpieza directa de artefactos..."
+    _referencia_limpieza_os
+    exit 0
+fi
