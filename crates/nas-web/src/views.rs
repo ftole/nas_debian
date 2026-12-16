@@ -163,6 +163,7 @@ pub fn shell(context: &Shell<'_>, csrf: &str) -> String {
         "active_group_applications_updates",
         matches!(context.active, "applications" | "updates"),
     );
+    flags.insert("role_has_shares", context.server_role != "BACKUP");
     flags.insert("role_has_backups", context.server_role != "ARCHIVOS");
     flags.insert("is_admin", context.is_admin);
     flags.insert("is_super", context.is_super);
