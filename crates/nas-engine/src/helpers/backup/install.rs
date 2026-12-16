@@ -375,6 +375,9 @@ pub fn install_backup_task(runner: &Runner, id: &str) -> NasResult<String> {
             std::fs::Permissions::from_mode(0o700),
         );
     }
+    let perm_root = parsed_task.effective_perm_root();
+    ensure_unit_mounted(runner, &dest_root)?;
+    ensure_unit_mounted(runner, &perm_root)?;
     let _ = std::fs::create_dir_all(&dest_root);
     let task_dest = format!("{dest_root}/{id}");
     let _ = std::fs::create_dir_all(&task_dest);
@@ -447,6 +450,27 @@ pub fn install_backup_task(runner: &Runner, id: &str) -> NasResult<String> {
     }
 
     Ok(format!("tarea {id} instalada"))
+}
+
+fn ensure_unit_mounted(runner: &Runner, root_path: &str) -> NasResult<()> {
+    let Some(rest) = root_path.strip_prefix("/srv/nas/unidades/") else {
+        return Ok(());
+    };
+    let Some(unit) = rest.split('/').next().filter(|u| !u.is_empty()) else {
+        return Ok(());
+    };
+    let unit_dir = format!("/srv/nas/unidades/{unit}");
+    let out = runner.run(
+        &CommandSpec::new("mountpoint")
+            .args(["-q", &unit_dir])
+            .timeout(Duration::from_secs(5)),
+    )?;
+    if !out.is_success() {
+        return Err(NasError::Denied(format!(
+            "la unidad adicional '{unit_dir}' no está montada"
+        )));
+    }
+    Ok(())
 }
 
 fn write_temp_file_mode(tmp: &Path, content: &[u8], mode: u32) -> NasResult<()> {
@@ -525,6 +549,12 @@ pub(super) fn install_backup_spec_with_dirs(
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from(spec.destination_root()));
     let task_dest = dest_root.join(id);
+
+    let perm_root = spec.permanent_root();
+    if is_prod {
+        ensure_unit_mounted(runner, &dest_root.to_string_lossy())?;
+        ensure_unit_mounted(runner, &perm_root)?;
+    }
 
     std::fs::create_dir_all(runner_dir).map_err(|e| NasError::Denied(e.to_string()))?;
     std::fs::create_dir_all(cron_dir).map_err(|e| NasError::Denied(e.to_string()))?;
