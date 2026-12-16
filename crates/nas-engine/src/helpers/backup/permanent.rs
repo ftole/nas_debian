@@ -537,36 +537,70 @@ pub fn delete_permanent_backup(runner: &Runner, id: &str, name: &str) -> NasResu
         )));
     }
 
-    let mut found_path = None;
-    let candidates = [PathBuf::from("/srv/nas/BACKUPS_PERMANENTES")
-        .join(id)
-        .join(name)];
-    for cand in &candidates {
-        if cand.is_dir() {
-            found_path = Some(cand.clone());
-            break;
-        }
-    }
-
-    if found_path.is_none() {
-        if let Ok(units) = std::fs::read_dir("/srv/nas/unidades") {
-            for unit in units.flatten() {
-                let cand = unit.path().join("BACKUPS_PERMANENTES").join(id).join(name);
-                if cand.is_dir() {
-                    found_path = Some(cand);
-                    break;
-                }
-            }
-        }
-    }
-
-    let Some(path) = found_path else {
-        return Err(NasError::NotFound(format!(
-            "respaldo permanente '{name}' no encontrado"
-        )));
+    let lock_path = format!("/var/lock/backup_{id}.lock");
+    let _task_lock = match crate::lock::TaskLock::acquire(&lock_path) {
+        Ok(lock) => Some(lock),
+        Err(NasError::Denied(msg)) => return Err(NasError::Denied(msg)),
+        Err(_) => None,
     };
 
+    let mut root_candidates = vec![
+        PathBuf::from(read_task_info(id).perm_root),
+        PathBuf::from("/srv/nas/BACKUPS_PERMANENTES"),
+    ];
+    if let Ok(units) = std::fs::read_dir("/srv/nas/unidades") {
+        for unit in units.flatten() {
+            root_candidates.push(unit.path().join("BACKUPS_PERMANENTES"));
+        }
+    }
+
+    let path = resolve_permanent_target_dir(&root_candidates, id, name)?;
+    delete_permanent_dir(runner, &path, name)
+}
+
+fn resolve_permanent_target_dir(
+    root_candidates: &[PathBuf],
+    id: &str,
+    name: &str,
+) -> NasResult<PathBuf> {
+    for root in root_candidates {
+        let task_dir = root.join(id);
+        let Ok(parent_meta) = std::fs::symlink_metadata(&task_dir) else {
+            continue;
+        };
+        if parent_meta.file_type().is_symlink() || !parent_meta.is_dir() {
+            continue;
+        }
+        let cand = task_dir.join(name);
+        let Ok(target_meta) = std::fs::symlink_metadata(&cand) else {
+            continue;
+        };
+        if target_meta.file_type().is_symlink() || !target_meta.is_dir() {
+            return Err(NasError::Denied(format!(
+                "el respaldo permanente '{name}' no es un directorio real (symlink rechazado)"
+            )));
+        }
+        let (Ok(canon_parent), Ok(canon_target)) = (
+            std::fs::canonicalize(&task_dir),
+            std::fs::canonicalize(&cand),
+        ) else {
+            continue;
+        };
+        if canon_target != canon_parent && canon_target.starts_with(&canon_parent) {
+            return Ok(canon_target);
+        }
+    }
+    Err(NasError::NotFound(format!(
+        "respaldo permanente '{name}' no encontrado"
+    )))
+}
+
+fn delete_permanent_dir(runner: &Runner, path: &Path, name: &str) -> NasResult<String> {
     let path_s = path.to_string_lossy().to_string();
+    if let Some(perm_parent) = path.parent() {
+        let _ =
+            runner.run(&CommandSpec::new("chattr").args(["-i", &perm_parent.to_string_lossy()]));
+    }
     // Levantar primero +i solo en el contenedor raíz para evitar tormentas recursivas de metadatos;
     // únicamente si rm -rf falla (respaldo legado con +i/permisos anidados), ejecutar saneamiento recursivo.
     let _ = runner.run(&CommandSpec::new("chattr").args(["-i", &path_s]));
@@ -578,7 +612,7 @@ pub fn delete_permanent_backup(runner: &Runner, id: &str, name: &str) -> NasResu
         )
         .map(|r| r.is_success())
         .unwrap_or(false);
-    if !rm_success && std::fs::remove_dir_all(&path).is_ok() {
+    if !rm_success && std::fs::remove_dir_all(path).is_ok() {
         rm_success = true;
     }
     if !rm_success && path.exists() {
@@ -602,7 +636,7 @@ pub fn delete_permanent_backup(runner: &Runner, id: &str, name: &str) -> NasResu
             }
         }
         if !rm_success {
-            let _ = std::fs::remove_dir_all(&path);
+            let _ = std::fs::remove_dir_all(path);
         }
     }
 
@@ -737,6 +771,32 @@ mod tests {
             reloaded.get(&full.to_string_lossy().to_string()),
             Some(&(1, 2048))
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resolve_permanent_target_dir_rechaza_symlinks() {
+        let dir = std::env::temp_dir().join(format!(
+            "nas_perm_symlink_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let root = dir.join("BACKUPS_PERMANENTES");
+        let task_dir = root.join("tarea1");
+        let real_outside = dir.join("outside");
+        std::fs::create_dir_all(&task_dir).unwrap();
+        std::fs::create_dir_all(&real_outside).unwrap();
+        let sym = task_dir.join("FULL_2026-12-01_010000_INICIAL");
+        std::os::unix::fs::symlink(&real_outside, &sym).unwrap();
+
+        let err = resolve_permanent_target_dir(&[root], "tarea1", "FULL_2026-12-01_010000_INICIAL")
+            .unwrap_err();
+        assert!(err.to_string().contains("symlink"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
