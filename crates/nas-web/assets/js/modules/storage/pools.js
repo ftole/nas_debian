@@ -1,14 +1,27 @@
 
 let _storageUnitsData = [];
 
+function formatUnitOptionLabel(u, pathOverride = '') {
+  const rawPath = String(u.path || '/srv/nas').replace(/\/+$/, '');
+  const displayPath = pathOverride || rawPath;
+  const rawName = String(u.name || u.id || 'Unidad').trim();
+  const suffix = ` (${rawPath})`;
+  const cleanName = rawName.endsWith(suffix)
+    ? rawName.slice(0, rawName.length - suffix.length).trim()
+    : rawName;
+  const used = u.used_gb !== undefined ? `${u.used_gb} GB` : (u.used || '');
+  const total = u.total_gb !== undefined ? `${u.total_gb} GB` : (u.total || '');
+  const space = total ? ` · ${escapeHtml(used)} / ${escapeHtml(total)}` : '';
+  return `${escapeHtml(cleanName)} (${escapeHtml(displayPath)})${space}`;
+}
+
 function buildPermanentUnitOptionsHtml(units, selectedValue = '') {
   const baseOpt = `<option value="" ${!selectedValue ? 'selected' : ''}>Misma unidad que los históricos (Hardlinks · 0 bytes extra)</option>`;
   const list = Array.isArray(units) ? units : [];
   const unitOpts = list.map(u => {
     const rawPath = String(u.path || '/srv/nas').replace(/\/+$/, '');
     const permPath = `${rawPath}/BACKUPS_PERMANENTES`;
-    const space = u.total ? ` · ${escapeHtml(u.used)} / ${escapeHtml(u.total)}` : '';
-    return `<option value="${escapeHtml(u.id)}" ${u.id === selectedValue ? 'selected' : ''}>${escapeHtml(u.name)} (${escapeHtml(permPath)})${space}</option>`;
+    return `<option value="${escapeHtml(u.id)}" ${u.id === selectedValue ? 'selected' : ''}>${formatUnitOptionLabel(u, permPath)}</option>`;
   }).join('');
   return baseOpt + unitOpts;
 }
@@ -237,7 +250,7 @@ async function loadStorageUnits() {
     if (shareUnitSel) {
       const curr = shareUnitSel.value || 'principal';
       shareUnitSel.innerHTML = units.map(u => {
-        return `<option value="${escapeHtml(u.id)}" ${u.id === curr ? 'selected' : ''}>${escapeHtml(u.name)} (${escapeHtml(u.path)})${u.total ? ' · ' + escapeHtml(u.used) + ' / ' + escapeHtml(u.total) : ''}</option>`;
+        return `<option value="${escapeHtml(u.id)}" ${u.id === curr ? 'selected' : ''}>${formatUnitOptionLabel(u)}</option>`;
       }).join('');
     }
 
@@ -246,14 +259,14 @@ async function loadStorageUnits() {
     if (bkpDestSel) {
       const curr = bkpDestSel.value || 'principal';
       bkpDestSel.innerHTML = units.map(u => {
-        return `<option value="${escapeHtml(u.id)}" ${u.id === curr ? 'selected' : ''}>${escapeHtml(u.name)} (${escapeHtml(u.path)})${u.total ? ' · ' + escapeHtml(u.used) + ' / ' + escapeHtml(u.total) : ''}</option>`;
+        return `<option value="${escapeHtml(u.id)}" ${u.id === curr ? 'selected' : ''}>${formatUnitOptionLabel(u)}</option>`;
       }).join('');
     }
     const editBkpDestSel = document.getElementById('edit-bkp-dest-unit');
     if (editBkpDestSel) {
       const curr = editBkpDestSel.value || 'principal';
       editBkpDestSel.innerHTML = units.map(u => {
-        return `<option value="${escapeHtml(u.id)}" ${u.id === curr ? 'selected' : ''}>${escapeHtml(u.name)} (${escapeHtml(u.path)})${u.total ? ' · ' + escapeHtml(u.used) + ' / ' + escapeHtml(u.total) : ''}</option>`;
+        return `<option value="${escapeHtml(u.id)}" ${u.id === curr ? 'selected' : ''}>${formatUnitOptionLabel(u)}</option>`;
       }).join('');
     }
     const bkpPermDestSel = document.getElementById('bkp-perm-dest-unit');
