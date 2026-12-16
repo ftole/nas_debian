@@ -324,7 +324,13 @@ pub(crate) fn install_fstab_content(
             .map(|d| d.as_secs())
             .unwrap_or(0);
         let backup_path = format!("/etc/fstab.bak.{epoch}");
-        if std::fs::write(&backup_path, &existing).is_err() {
+        if crate::helpers::samba::atomic_install_bytes(
+            std::path::Path::new(&backup_path),
+            existing.as_bytes(),
+            0o644,
+        )
+        .is_err()
+        {
             if let Ok(staged_bak) = write_unique_temp_file("nas-fstab-bak", &existing) {
                 let _ = runner.run(
                     &nas_exec::CommandSpec::new("install")
@@ -346,8 +352,15 @@ pub(crate) fn install_fstab_content(
         }
     }
 
-    if std::fs::write(fstab_path, final_content).is_err() {
+    if crate::helpers::samba::atomic_install_bytes(fstab_path, final_content.as_bytes(), 0o644)
+        .is_err()
+    {
         let staged = write_unique_temp_file("nas-fstab", final_content)?;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dest_tmp = format!("/etc/.fstab.tmp.{}.{nanos}", std::process::id());
         let res = runner.run(
             &nas_exec::CommandSpec::new("install")
                 .args([
@@ -358,14 +371,48 @@ pub(crate) fn install_fstab_content(
                     "-g",
                     "root",
                     &staged.to_string_lossy(),
-                    "/etc/fstab",
+                    &dest_tmp,
                 ])
                 .sudo(nas_exec::SudoMode::Passwordless)
                 .timeout(std::time::Duration::from_secs(30)),
         );
         let _ = std::fs::remove_file(&staged);
         match res {
-            Ok(out) if !out.is_success() => {
+            Ok(out) if out.is_success() => {
+                let mv_res = runner.run(
+                    &nas_exec::CommandSpec::new("mv")
+                        .args(["-f", &dest_tmp, "/etc/fstab"])
+                        .sudo(nas_exec::SudoMode::Passwordless)
+                        .timeout(std::time::Duration::from_secs(15)),
+                );
+                match mv_res {
+                    Ok(mv_out) if mv_out.is_success() => {}
+                    Ok(mv_out) => {
+                        let _ = runner.run(
+                            &nas_exec::CommandSpec::new("rm")
+                                .args(["-f", &dest_tmp])
+                                .sudo(nas_exec::SudoMode::Passwordless)
+                                .timeout(std::time::Duration::from_secs(10)),
+                        );
+                        return Err(NasError::Denied(format!(
+                            "no se pudo reemplazar /etc/fstab: {}",
+                            mv_out.stderr
+                        )));
+                    }
+                    Err(e) => {
+                        let _ = runner.run(
+                            &nas_exec::CommandSpec::new("rm")
+                                .args(["-f", &dest_tmp])
+                                .sudo(nas_exec::SudoMode::Passwordless)
+                                .timeout(std::time::Duration::from_secs(10)),
+                        );
+                        return Err(NasError::Denied(format!(
+                            "no se pudo reemplazar /etc/fstab: {e}"
+                        )));
+                    }
+                }
+            }
+            Ok(out) => {
                 return Err(NasError::Denied(format!(
                     "no se pudo actualizar /etc/fstab: {}",
                     out.stderr
@@ -376,7 +423,6 @@ pub(crate) fn install_fstab_content(
                     "no se pudo actualizar /etc/fstab: {e}"
                 )));
             }
-            _ => {}
         }
     }
     let _ = runner.run(
@@ -521,6 +567,14 @@ mod artifact_tests {
         assert!(paths.contains(&"/etc/udev/rules.d/60-nas-readahead.rules"));
         assert!(paths.contains(&"/etc/logrotate.d/nas-backups"));
         assert!(paths.contains(&"/etc/audit/rules.d/nas.rules"));
+        let audit_rules = artifacts
+            .iter()
+            .find(|a| a.path == "/etc/audit/rules.d/nas.rules")
+            .expect("nas.rules");
+        assert!(audit_rules.content.contains("-w /usr/local/bin/nas -p x"));
+        assert!(audit_rules
+            .content
+            .contains("-w /usr/local/sbin/nas-terminal -p x"));
         assert!(paths.contains(&"/etc/aide/aide.conf.d/75_aide_nas"));
         assert!(paths.contains(&"/etc/systemd/journald.conf.d/99-nas-limits.conf"));
         assert!(paths.contains(&"/etc/cron.daily/nas-recycle-purge"));
