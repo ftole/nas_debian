@@ -143,10 +143,34 @@ pub fn artifacts() -> Vec<Artifact> {
     ]
 }
 
-/// Escribe un artefacto usando install(1).
+/// Escribe un artefacto de forma atómica usando install(1) en el mismo directorio y mv -f.
 pub fn write_artifact(runner: &Runner, artifact: &Artifact, sudo: bool) -> NasResult<()> {
+    let target = Path::new(&artifact.path);
+    if !sudo
+        && crate::helpers::samba::atomic_install_bytes(
+            target,
+            artifact.content.as_bytes(),
+            artifact.mode,
+        )
+        .is_ok()
+    {
+        return Ok(());
+    }
     let staged = super::write_unique_temp_file("nas-web-artifact", &artifact.content)?;
     let mode_str = format!("{:04o}", artifact.mode);
+    let parent = target.parent().unwrap_or_else(|| Path::new("/"));
+    let base = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("artifact");
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dest_tmp = parent
+        .join(format!(".{base}.tmp.{}.{nanos}", std::process::id()))
+        .to_string_lossy()
+        .to_string();
     let mut spec = CommandSpec::new("install")
         .args([
             "-D",
@@ -157,7 +181,7 @@ pub fn write_artifact(runner: &Runner, artifact: &Artifact, sudo: bool) -> NasRe
             "-g",
             "root",
             &staged.to_string_lossy(),
-            &artifact.path,
+            &dest_tmp,
         ])
         .timeout(std::time::Duration::from_secs(30));
     if sudo {
@@ -172,7 +196,39 @@ pub fn write_artifact(runner: &Runner, artifact: &Artifact, sudo: bool) -> NasRe
             artifact.path, out.stderr
         )));
     }
-    Ok(())
+    let mut mv_spec = CommandSpec::new("mv")
+        .args(["-f", &dest_tmp, &artifact.path])
+        .timeout(std::time::Duration::from_secs(15));
+    if sudo {
+        mv_spec = mv_spec.sudo(SudoMode::Passwordless);
+    }
+    let mv_out = runner.run(&mv_spec);
+    match mv_out {
+        Ok(res) if res.is_success() => Ok(()),
+        Ok(res) => {
+            let mut rm_spec = CommandSpec::new("rm")
+                .args(["-f", &dest_tmp])
+                .timeout(std::time::Duration::from_secs(10));
+            if sudo {
+                rm_spec = rm_spec.sudo(SudoMode::Passwordless);
+            }
+            let _ = runner.run(&rm_spec);
+            Err(NasError::Denied(format!(
+                "no se pudo reemplazar {}: {}",
+                artifact.path, res.stderr
+            )))
+        }
+        Err(e) => {
+            let mut rm_spec = CommandSpec::new("rm")
+                .args(["-f", &dest_tmp])
+                .timeout(std::time::Duration::from_secs(10));
+            if sudo {
+                rm_spec = rm_spec.sudo(SudoMode::Passwordless);
+            }
+            let _ = runner.run(&rm_spec);
+            Err(e)
+        }
+    }
 }
 
 /// Valida el archivo de sudoers con visudo -cf.
@@ -218,6 +274,13 @@ pub fn apply_resources_dropin(runner: &Runner, env_file: &Path, sudo: bool) -> N
 /// Aplica el despliegue web completo (incluyendo drop-in dinámico de recursos systemd).
 pub fn apply_web(runner: &Runner, sudo: bool) -> NasResult<()> {
     for artifact in artifacts() {
+        if artifact.path == "/etc/sudoers.d/nas-web-rust" {
+            let staged_sudoers =
+                super::write_unique_temp_file("nas-web-sudoers", &artifact.content)?;
+            let val_res = validate_sudoers(runner, &staged_sudoers.to_string_lossy(), sudo);
+            let _ = std::fs::remove_file(&staged_sudoers);
+            val_res?;
+        }
         write_artifact(runner, &artifact, sudo)?;
     }
     let budget = ResourceBudget::detect();
