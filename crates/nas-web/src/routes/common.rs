@@ -96,6 +96,40 @@ pub async fn cached_host_ip() -> (String, String) {
         .unwrap_or_else(|_| ("SRV-NAS".to_string(), "10.10.1.2".to_string()))
 }
 
+/// Respuesta `429` con cabecera `Retry-After` para límites de tasa.
+pub fn rate_limited_response(retry_after: u64, message: &str) -> Response {
+    let mut resp = (
+        StatusCode::TOO_MANY_REQUESTS,
+        axum::Json(ApiResponse::<serde_json::Value>::error(message.to_string())),
+    )
+        .into_response();
+    if let Ok(val) = HeaderValue::from_str(&retry_after.to_string()) {
+        resp.headers_mut()
+            .insert(axum::http::header::RETRY_AFTER, val);
+    }
+    resp
+}
+
+/// Consulta/registra un intento en el límite SQLite y devuelve `true` si excede el umbral.
+pub async fn is_rate_limited_db(
+    state: &AppState,
+    key: String,
+    window_secs: i64,
+    max_hits: i64,
+) -> bool {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    match state
+        .run_db(move |db| db.check_rate_limit(&key, now, window_secs, max_hits))
+        .await
+    {
+        Ok(within) => !within,
+        Err(_) => false,
+    }
+}
+
 /// Registra auditoría con la IP de origen automáticamente extraída de las cabeceras
 /// sin bloquear el reactor asíncrono.
 pub async fn audit_ip(
