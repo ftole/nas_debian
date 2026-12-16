@@ -602,14 +602,21 @@ pub fn repair_runners(runner: &Runner, bin_dir: &Path) -> NasResult<RunnerRepair
             continue;
         }
 
-        let tmp = bin_dir.join(format!(".{name}.repair.{}", std::process::id()));
-        if let Err(e) = fs::write(&tmp, patched.as_bytes()) {
-            report.errors.push(format!(
-                "{}: no se pudo escribir temporal: {e}",
-                path.display()
-            ));
-            continue;
-        }
+        let tmp = match crate::helpers::samba::create_unique_temp_in_dir(
+            bin_dir,
+            &format!("{name}.repair"),
+            patched.as_bytes(),
+            0o755,
+        ) {
+            Ok(tmp) => tmp,
+            Err(e) => {
+                report.errors.push(format!(
+                    "{}: no se pudo escribir temporal: {e}",
+                    path.display()
+                ));
+                continue;
+            }
+        };
 
         let check = runner.run(
             &CommandSpec::new("bash")
@@ -2050,12 +2057,13 @@ pub fn run_dedup_migration_if_needed(
             "total_bytes_reclaimed": dedup.total_bytes_reclaimed,
         });
         if let Ok(json_txt) = serde_json::to_string_pretty(&payload) {
-            if fs::write(&marker, format!("{json_txt}\n")).is_ok() {
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ = fs::set_permissions(&marker, fs::Permissions::from_mode(0o644));
-                }
+            if crate::helpers::samba::atomic_install_bytes(
+                &marker,
+                format!("{json_txt}\n").as_bytes(),
+                0o644,
+            )
+            .is_ok()
+            {
                 marker_written = Some(marker.display().to_string());
             }
         }
