@@ -153,6 +153,9 @@ impl FileRoot {
         if root_name == ".nas_staging" {
             return Some("el área temporal interna (.nas_staging)");
         }
+        if root_name == ".tmp_zip" {
+            return Some("el área temporal de compresión (.tmp_zip)");
+        }
 
         let clean = relative
             .trim_matches(['/', '\\'].as_ref())
@@ -169,6 +172,7 @@ impl FileRoot {
             "LOGS_BACKUP" => Some("los registros de respaldo del sistema (LOGS_BACKUP)"),
             ".trash" => Some("la papelera de reciclaje interna (.trash)"),
             ".nas_staging" => Some("el área temporal interna (.nas_staging)"),
+            ".tmp_zip" => Some("el área temporal de compresión (.tmp_zip)"),
             _ => None,
         };
         if let Some(first) = comps.first() {
@@ -176,6 +180,9 @@ impl FileRoot {
                 return Some(desc);
             }
             if *first == "unidades" {
+                if comps.len() <= 2 {
+                    return Some("el contenedor y raíces de unidades adicionales");
+                }
                 if let Some(third) = comps.get(2) {
                     if let Some(desc) = protected_desc(third) {
                         return Some(desc);
@@ -219,6 +226,7 @@ impl FileRoot {
             let name = item.file_name().to_string_lossy().to_string();
             if name == ".trash"
                 || name == ".nas_staging"
+                || name == ".tmp_zip"
                 || name.starts_with(".upload-")
                 || (name.starts_with("zip_") && name.ends_with(".tmp"))
             {
@@ -660,7 +668,19 @@ mod tests {
         assert!(root.resolve_dir("atajo_trash/.meta").is_err());
         assert!(root.write("atajo_trash/evil.txt", "x").is_err());
         assert!(root.mkdir("atajo_trash/sub").is_err());
+        assert!(root.trash("atajo_trash/.meta").is_err());
         assert!(root.delete_permanent("atajo_trash/.meta").is_err());
+
+        assert!(root.is_protected_path(".tmp_zip").is_some());
+        assert!(root.is_protected_path(".tmp_zip/a.zip").is_some());
+        assert!(root.is_protected_path("unidades").is_some());
+        assert!(root.is_protected_path("unidades/disco1").is_some());
+        assert!(root
+            .is_protected_path("unidades/disco1/compartida")
+            .is_none());
+        assert!(root
+            .is_protected_path("unidades/disco1/BACKUPS_HISTORICOS")
+            .is_some());
 
         let _ = std::fs::remove_dir_all(root.root());
     }
