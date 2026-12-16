@@ -15,17 +15,17 @@ async function loadServices() {
         <td>${s.active ? '<span class="badge badge-ok">Activo</span>' : '<span class="badge badge-danger">Inactivo</span>'}</td>
         <td style="text-align:right; white-space:nowrap;">
           ${s.active ? `
-            <button class="btn btn-secondary btn-sm" onclick="reloadService('${escapeHtml(s.service)}')" title="Recargar configuración">
+            <button class="btn btn-secondary btn-sm" data-svc="${escapeHtml(s.service)}" onclick="reloadService(this.dataset.svc)" title="Recargar configuración">
               <svg class="icon icon-sm"><use href="#icon-refresh"></use></svg> Recargar
             </button>
-            <button class="btn btn-secondary btn-sm" onclick="restartService('${escapeHtml(s.service)}')" title="Reiniciar demonio">
+            <button class="btn btn-secondary btn-sm" data-svc="${escapeHtml(s.service)}" onclick="restartService(this.dataset.svc)" title="Reiniciar demonio">
               <svg class="icon icon-sm"><use href="#icon-refresh"></use></svg> Reiniciar
             </button>
-            <button class="btn btn-secondary btn-sm" style="color:var(--accent-danger);" onclick="stopService('${escapeHtml(s.service)}')" title="Detener demonio">
+            <button class="btn btn-secondary btn-sm" style="color:var(--accent-danger);" data-svc="${escapeHtml(s.service)}" onclick="stopService(this.dataset.svc)" title="Detener demonio">
               <svg class="icon icon-sm"><use href="#icon-stop"></use></svg> Detener
             </button>
           ` : `
-            <button class="btn btn-primary btn-sm" onclick="startService('${escapeHtml(s.service)}')" title="Iniciar demonio">
+            <button class="btn btn-primary btn-sm" data-svc="${escapeHtml(s.service)}" onclick="startService(this.dataset.svc)" title="Iniciar demonio">
               <svg class="icon icon-sm"><use href="#icon-play"></use></svg> Iniciar
             </button>
           `}
