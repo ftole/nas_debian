@@ -733,7 +733,7 @@ mod tests {
 
         let fn_start = cifs_runner.find("write_prog()").expect("write_prog");
         let fn_end = cifs_runner[fn_start..]
-            .find("\nmkdir -p \"$BKP_DIR\"")
+            .find("\nensure_unit_mounted()")
             .expect("fin update_progress")
             + fn_start;
         let snippet = format!(
@@ -768,5 +768,19 @@ mod tests {
 
     fn shell_single_quote(value: &str) -> String {
         format!("'{}'", value.replace('\'', "'\\''"))
+    }
+
+    #[test]
+    fn runner_incluye_guarda_mountpoint_stat_dev_y_snapshot_ok_en_cleanup() {
+        let mut spec = cifs();
+        spec.dest_unit = "disco2".to_string();
+        spec.perm_dest_unit = "disco3".to_string();
+        let runner = spec.render_runner(Proto::Cifs);
+        assert!(runner.contains("ensure_unit_mounted \"$DEST_ROOT\""));
+        assert!(runner.contains("ensure_unit_mounted \"$PERM_ROOT\""));
+        assert!(runner.contains("mountpoint -q \"$unit_dir\""));
+        assert!(runner.contains("stat -c %d \"$BKP_DIR\""));
+        assert!(runner.contains("if [ \"$SNAPSHOT_OK\" = \"true\" ]; then"));
+        assert!(runner.contains("check_volume_space warn \"$PERM_DIR\""));
     }
 }
