@@ -1,4 +1,48 @@
 
+let _dirSizesAbort = null;
+
+async function loadCurrentDirSizes(root, subpath) {
+  if (_dirSizesAbort) {
+    try { _dirSizesAbort.abort(); } catch (e) {}
+  }
+  const controller = new AbortController();
+  _dirSizesAbort = controller;
+  AppState.files.dirSizesLoading = true;
+  renderCurrentFiles();
+
+  try {
+    const url = `/api/files/dir-sizes?root=${encodeURIComponent(root)}&path=${encodeURIComponent(subpath)}`;
+    const res = await fetch(url, { signal: controller.signal, credentials: 'same-origin' });
+    if (!res.ok) return;
+    const json = await res.json();
+    if (AppState.files.root !== root || (AppState.files.currentPath || '') !== (subpath || '')) {
+      return;
+    }
+    const sizes = json?.data?.sizes || json?.sizes || {};
+    if (Array.isArray(AppState.files.items)) {
+      AppState.files.items.forEach(item => {
+        if (!item.is_dir) return;
+        const key = item.relative_path || item.path || '';
+        const info = sizes[key];
+        if (info) {
+          item.size_bytes = info.size_bytes;
+          item.size_formatted = info.size_formatted;
+          item.size_known = true;
+        }
+      });
+    }
+  } catch (e) {
+    if (e && e.name !== 'AbortError') {
+      console.warn('No se pudieron calcular tamaños reales de carpetas:', e);
+    }
+  } finally {
+    if (_dirSizesAbort === controller) {
+      AppState.files.dirSizesLoading = false;
+      applyFilesFilterAndSort();
+    }
+  }
+}
+
 async function loadFiles(subpath = null) {
   if (subpath === null) {
     subpath = AppState.files.currentPath || '';
@@ -8,6 +52,17 @@ async function loadFiles(subpath = null) {
   }
   AppState.files.isLoading = true;
   AppState.files.currentPath = subpath;
+  AppState.files.filterQuery = '';
+  AppState.files.dirSizesLoading = false;
+  if (_dirSizesAbort) {
+    try { _dirSizesAbort.abort(); } catch (e) {}
+    _dirSizesAbort = null;
+  }
+  if (typeof clearRecursiveFileSearch === 'function') {
+    clearRecursiveFileSearch();
+  }
+  const filterInput = document.getElementById('files-filter-input');
+  if (filterInput) filterInput.value = '';
 
   const gridContainer = document.getElementById('files-grid-container');
   const tbody = document.getElementById('files-table-body');
@@ -20,7 +75,8 @@ async function loadFiles(subpath = null) {
   }
 
   try {
-    const root = AppState.files.root || 'nas';
+    const root = AppState.files.root || (window.NAS_SERVER_ROLE === 'BACKUP' ? 'backups' : 'nas');
+    AppState.files.root = root;
     const query = `/api/files/list?root=${encodeURIComponent(root)}&path=${encodeURIComponent(subpath)}`;
     const res = await apiFetch(query);
 
@@ -33,6 +89,10 @@ async function loadFiles(subpath = null) {
     renderFileBreadcrumbs(breadcrumbs, currentPath);
     applyFilesFilterAndSort();
     updateTrashBadge();
+
+    if (items.some(i => i.is_dir)) {
+      loadCurrentDirSizes(root, currentPath);
+    }
   } catch (e) {
     if (gridContainer) {
       gridContainer.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:var(--accent-danger); padding:24px;">Error al cargar archivos: ${escapeHtml(e.message)}</div>`;
@@ -137,6 +197,7 @@ function renderFileGrid(items) {
         </div>
 
         <span class="file-card-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
+        ${AppState.files.searchMode && relPath.includes('/') ? `<span style="font-size:10.5px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%;" title="${escapeHtml(relPath)}">${escapeHtml(relPath.slice(0, relPath.lastIndexOf('/')))}</span>` : ''}
         <div class="file-card-info" style="display:flex; flex-direction:column; align-items:center; gap:3px; margin-top:2px; width:100%;">
           <span class="file-card-type-tag ${meta.badgeClass || ''}" title="${escapeHtml(meta.typeLabel)}">${escapeHtml(meta.shortLabel)}</span>
           <span class="file-card-meta">${escapeHtml(fileSize || '0 B')}</span>
@@ -255,9 +316,10 @@ function renderFileTable(items) {
           onkeydown="handleTableRowKeyDown(event, this)">
         <td style="width:36px; text-align:center;"><svg class="icon ${isDir ? 'icon-folder-colored' : ''}" style="${isDir ? '' : 'color:' + meta.color + ';'} width:18px; height:18px;"><use href="${meta.icon}"></use></svg></td>
         <td>
-          <div class="${nameClass}" onclick="handleTableRowNameClick(event, this)" style="display:flex; align-items:center; gap:8px;">
+          <div class="${nameClass}" onclick="handleTableRowNameClick(event, this)" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-weight:500;">${escapeHtml(item.name)}</span>
             <span class="file-type-badge ${meta.badgeClass || ''}" title="${escapeHtml(meta.typeLabel)}">${escapeHtml(meta.shortLabel)}</span>
+            ${AppState.files.searchMode && relPath.includes('/') ? `<span style="font-size:11px; color:var(--text-muted); width:100%;">${escapeHtml(relPath.slice(0, relPath.lastIndexOf('/')))}</span>` : ''}
           </div>
         </td>
         <td style="font-weight:500; color:var(--text-main); white-space:nowrap;">${escapeHtml(tableSizeStr)}</td>
@@ -411,6 +473,8 @@ function renderFileBreadcrumbs(breadcrumbs, currentPath) {
   let humanRoot = 'Inicio';
   if (AppState.files.root === 'backups') {
     humanRoot = 'Respaldos Históricos';
+  } else if (AppState.files.root === 'permanent') {
+    humanRoot = 'Respaldos Permanentes';
   } else if (AppState.files.root && AppState.files.root !== 'nas' && AppState.files.root !== 'principal') {
     humanRoot = `Unidad: ${AppState.files.root}`;
   }
