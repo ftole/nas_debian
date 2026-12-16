@@ -596,3 +596,166 @@ async fn files_upload_bloquea_rutas_protegidas_y_permite_carpetas_legitimas() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn files_root_permanent_respeta_rol_y_lista_backups_permanentes() {
+    let dir = temp_dir("files-permanent-root");
+    let paths = paths_for(&dir);
+    std::fs::create_dir_all(
+        paths
+            .data_root
+            .join("BACKUPS_PERMANENTES/tarea1/FULL_2026-12-01"),
+    )
+    .expect("perm");
+    std::fs::create_dir_all(paths.data_root.join("BACKUPS_HISTORICOS/tarea1")).expect("hist");
+
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
+        .expect("usuario");
+    let auth = Auth::new(db, 3600, false);
+
+    let app_archivos = router(AppState::new(
+        auth.clone(),
+        paths.clone(),
+        ServerRole::Arquivos,
+    ));
+    let cookie_a = cookie_for(&app_archivos).await;
+    let res_forbidden = app_archivos
+        .oneshot(
+            Request::builder()
+                .uri("/api/files/list?root=permanent&path=")
+                .header("cookie", &cookie_a)
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("resp");
+    assert_eq!(res_forbidden.status(), StatusCode::FORBIDDEN);
+
+    let app_backup = router(AppState::new(auth, paths, ServerRole::Backup));
+    let cookie_b = cookie_for(&app_backup).await;
+    let res_ok = app_backup
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/files/list?root=permanent&path=")
+                .header("cookie", &cookie_b)
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("resp");
+    assert_eq!(res_ok.status(), StatusCode::OK);
+    let body = body_text(res_ok).await;
+    assert!(body.contains("tarea1"));
+
+    let dash = app_backup
+        .oneshot(
+            Request::builder()
+                .uri("/dashboard")
+                .header("cookie", &cookie_b)
+                .body(Body::empty())
+                .expect("dash"),
+        )
+        .await
+        .expect("dash resp");
+    assert_eq!(dash.status(), StatusCode::OK);
+    let html = body_text(dash).await;
+    assert!(!html.contains(r#"<option value="nas">"#));
+    assert!(html.contains(r#"<option value="backups">"#));
+    assert!(html.contains(r#"<option value="permanent">"#));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn files_search_encuentra_en_subcarpetas_y_omite_ocultos() {
+    let dir = temp_dir("files-search");
+    let paths = paths_for(&dir);
+    std::fs::create_dir_all(paths.data_root.join("SISTEMAS/2026/diciembre")).expect("mkdir");
+    std::fs::write(
+        paths
+            .data_root
+            .join("SISTEMAS/2026/diciembre/reporte_anual.pdf"),
+        b"pdf",
+    )
+    .expect("write");
+    std::fs::create_dir_all(paths.data_root.join(".trash/123")).expect("trash");
+    std::fs::write(
+        paths.data_root.join(".trash/123/reporte_anual_borrado.pdf"),
+        b"old",
+    )
+    .expect("write trash");
+
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
+        .expect("usuario");
+    let auth = Auth::new(db, 3600, false);
+    let app = router(AppState::new(auth, paths, ServerRole::Arquivos));
+    let cookie = cookie_for(&app).await;
+    let res = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/files/search?root=nas&path=&q=reporte_anual")
+                .header("cookie", &cookie)
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("resp");
+    assert_eq!(res.status(), StatusCode::OK);
+    let json: serde_json::Value = serde_json::from_str(&body_text(res).await).expect("json");
+    let items = json["data"]["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        items[0]["path"].as_str(),
+        Some("SISTEMAS/2026/diciembre/reporte_anual.pdf")
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn files_dir_sizes_deduplica_hardlinks() {
+    let dir = temp_dir("files-dir-sizes");
+    let paths = paths_for(&dir);
+    let snap1 = paths
+        .data_root
+        .join("BACKUPS_HISTORICOS/tarea1/snapshot_2026-12-01");
+    let snap2 = paths
+        .data_root
+        .join("BACKUPS_HISTORICOS/tarea1/snapshot_2026-12-02");
+    std::fs::create_dir_all(&snap1).expect("s1");
+    std::fs::create_dir_all(&snap2).expect("s2");
+    let f1 = snap1.join("grande.bin");
+    std::fs::write(&f1, vec![0x55u8; 65_536]).expect("write");
+    std::fs::hard_link(&f1, snap2.join("grande.bin")).expect("hardlink");
+
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
+        .expect("usuario");
+    let auth = Auth::new(db, 3600, false);
+    let app = router(AppState::new(auth, paths, ServerRole::Backup));
+    let cookie = cookie_for(&app).await;
+    let res = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/files/dir-sizes?root=backups&path=")
+                .header("cookie", &cookie)
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("resp");
+    assert_eq!(res.status(), StatusCode::OK);
+    let json: serde_json::Value = serde_json::from_str(&body_text(res).await).expect("json");
+    let sz = json["data"]["sizes"]["tarea1"]["size_bytes"]
+        .as_u64()
+        .expect("size_bytes");
+    assert!(
+        (65_536..100_000).contains(&sz),
+        "debe deduplicar el hardlink entre snapshots (sz={sz})"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
