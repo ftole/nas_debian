@@ -211,9 +211,63 @@ impl FileRoot {
         Ok(())
     }
 
+    /// Determina si una ruta apunta a un directorio o temporal interno oculto
+    /// (`.trash`, `.nas_staging`, `.tmp_zip`, `LOGS_BACKUP`, temporales de subida/ZIP).
+    pub fn is_internal_hidden_path(&self, relative: &str) -> Option<&'static str> {
+        let hidden_desc = |seg: &str| -> Option<&'static str> {
+            match seg {
+                ".trash" => Some("la papelera de reciclaje interna (.trash)"),
+                ".nas_staging" => Some("el área temporal interna (.nas_staging)"),
+                ".tmp_zip" => Some("el área temporal de compresión (.tmp_zip)"),
+                "LOGS_BACKUP" => Some("los registros de respaldo del sistema (LOGS_BACKUP)"),
+                ".freeze_meta.json" => Some("metadatos internos de congelación"),
+                s if s.starts_with(".upload-")
+                    || (s.starts_with("zip_") && s.ends_with(".tmp")) =>
+                {
+                    Some("archivos temporales internos")
+                }
+                _ => None,
+            }
+        };
+        let root_name = self.root.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if let Some(desc) = hidden_desc(root_name) {
+            return Some(desc);
+        }
+        let clean = relative
+            .trim_matches(['/', '\\'].as_ref())
+            .replace('\\', "/");
+        for comp in clean.split('/').filter(|s| !s.is_empty() && *s != ".") {
+            if let Some(desc) = hidden_desc(comp) {
+                return Some(desc);
+            }
+        }
+        None
+    }
+
+    /// Resuelve `relative` rechazando rutas o symlinks hacia áreas internas ocultas.
+    pub fn resolve_readable(&self, relative: &str) -> NasResult<PathBuf> {
+        if let Some(desc) = self.is_internal_hidden_path(relative) {
+            return Err(NasError::Denied(format!(
+                "acceso denegado: {desc} es un directorio interno protegido"
+            )));
+        }
+        let resolved = self.resolve(relative)?;
+        let Ok(canon_rel) = resolved.strip_prefix(&self.root) else {
+            return Err(NasError::Denied(
+                "acceso denegado: ruta fuera de la raíz permitida".into(),
+            ));
+        };
+        if let Some(desc) = self.is_internal_hidden_path(&canon_rel.to_string_lossy()) {
+            return Err(NasError::Denied(format!(
+                "acceso denegado: {desc} es un directorio interno protegido"
+            )));
+        }
+        Ok(resolved)
+    }
+
     /// Lista el contenido de un directorio (ordenado: carpetas primero).
     pub fn list(&self, relative: &str) -> NasResult<Vec<Entry>> {
-        let dir = self.resolve(relative)?;
+        let dir = self.resolve_readable(relative)?;
         if !dir.is_dir() {
             return Err(NasError::NotFound(format!(
                 "no es un directorio: {relative}"
@@ -227,6 +281,7 @@ impl FileRoot {
             if name == ".trash"
                 || name == ".nas_staging"
                 || name == ".tmp_zip"
+                || name == "LOGS_BACKUP"
                 || name.starts_with(".upload-")
                 || (name.starts_with("zip_") && name.ends_with(".tmp"))
             {
@@ -260,7 +315,7 @@ impl FileRoot {
         max_visited: usize,
         timeout: std::time::Duration,
     ) -> NasResult<(Vec<Entry>, bool)> {
-        let start_dir = self.resolve(relative)?;
+        let start_dir = self.resolve_readable(relative)?;
         if !start_dir.is_dir() {
             return Err(NasError::NotFound(format!(
                 "no es un directorio: {relative}"
@@ -304,6 +359,7 @@ impl FileRoot {
                 if name == ".trash"
                     || name == ".nas_staging"
                     || name == ".tmp_zip"
+                    || name == "LOGS_BACKUP"
                     || name == ".freeze_meta.json"
                     || name.starts_with(".upload-")
                     || (name.starts_with("zip_") && name.ends_with(".tmp"))
@@ -454,7 +510,7 @@ impl FileRoot {
 
     /// Resuelve y valida que la ruta corresponda a un archivo regular existente confinado.
     pub fn resolve_file(&self, relative: &str) -> NasResult<(PathBuf, u64)> {
-        let path = self.resolve(relative)?;
+        let path = self.resolve_readable(relative)?;
         let metadata = std::fs::metadata(&path).map_err(|e| NasError::io(&path, e))?;
         if !metadata.is_file() {
             return Err(NasError::Invalid(format!("no es un archivo: {relative}")));
@@ -464,7 +520,7 @@ impl FileRoot {
 
     /// Lee un archivo con límite de tamaño.
     pub fn read(&self, relative: &str, max_bytes: u64) -> NasResult<Vec<u8>> {
-        let path = self.resolve(relative)?;
+        let path = self.resolve_readable(relative)?;
         let metadata = std::fs::metadata(&path).map_err(|e| NasError::io(&path, e))?;
         if !metadata.is_file() {
             return Err(NasError::Invalid(format!("no es un archivo: {relative}")));
@@ -715,6 +771,63 @@ mod tests {
         assert!(root
             .is_protected_path("unidades/disco1/BACKUPS_HISTORICOS")
             .is_some());
+
+        let _ = std::fs::remove_dir_all(root.root());
+    }
+
+    #[test]
+    fn resolve_readable_bloquea_rutas_internas_y_permite_backups() {
+        let root = unique_root("readable-internal");
+        std::fs::create_dir_all(root.root().join(".trash/.meta")).expect("trash");
+        std::fs::create_dir_all(root.root().join(".nas_staging")).expect("staging");
+        std::fs::create_dir_all(root.root().join(".tmp_zip")).expect("tmp_zip");
+        std::fs::create_dir_all(root.root().join("LOGS_BACKUP")).expect("logs");
+        std::fs::create_dir_all(root.root().join("BACKUPS_HISTORICOS/tarea1")).expect("bkp");
+        std::fs::write(root.root().join(".trash/.meta/meta.json"), "{}").expect("write");
+        std::fs::write(root.root().join("LOGS_BACKUP/run.log"), "ok").expect("write");
+        std::fs::write(root.root().join(".freeze_meta.json"), "{}").expect("write");
+        std::fs::write(
+            root.root().join("BACKUPS_HISTORICOS/tarea1/doc.txt"),
+            "hola",
+        )
+        .expect("write");
+
+        for blocked in [
+            ".trash",
+            ".trash/.meta/meta.json",
+            ".nas_staging",
+            ".tmp_zip",
+            "LOGS_BACKUP",
+            "LOGS_BACKUP/run.log",
+            ".freeze_meta.json",
+            ".upload-tmp-1",
+            "zip_123.tmp",
+        ] {
+            assert!(
+                root.resolve_readable(blocked).is_err(),
+                "resolve_readable debe bloquear {blocked}"
+            );
+            assert!(root.list(blocked).is_err(), "list debe bloquear {blocked}");
+            assert!(
+                root.read(blocked, 1024).is_err(),
+                "read debe bloquear {blocked}"
+            );
+        }
+
+        assert!(root.resolve_readable("BACKUPS_HISTORICOS/tarea1").is_ok());
+        assert!(root.list("BACKUPS_HISTORICOS/tarea1").is_ok());
+        assert_eq!(
+            root.read("BACKUPS_HISTORICOS/tarea1/doc.txt", 1024)
+                .expect("read bkp"),
+            b"hola"
+        );
+        let (hits, _) = root
+            .search("", "meta", 20, 1000, std::time::Duration::from_secs(2))
+            .expect("search");
+        assert!(
+            hits.is_empty(),
+            "search no debe exponer archivos internos: {hits:?}"
+        );
 
         let _ = std::fs::remove_dir_all(root.root());
     }
