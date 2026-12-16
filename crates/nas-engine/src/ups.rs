@@ -312,21 +312,58 @@ fn generate_random_hex_secret() -> NasResult<String> {
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn write_nut_file(path: &str, content: &str, mode: u32) -> NasResult<()> {
+fn write_nut_file(
+    path: &str,
+    content: &str,
+    mode: u32,
+    chown_root_nut: Option<&Runner>,
+) -> NasResult<()> {
     use std::io::Write;
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     let p = Path::new(path);
+    let parent = p
+        .parent()
+        .ok_or_else(|| NasError::Invalid(format!("ruta NUT sin directorio padre: {path}")))?;
+    std::fs::create_dir_all(parent).map_err(|e| NasError::io(parent, e))?;
+    let parent_meta = std::fs::symlink_metadata(parent).map_err(|e| NasError::io(parent, e))?;
+    if parent_meta.file_type().is_symlink() || !parent_meta.is_dir() {
+        return Err(NasError::Denied(format!(
+            "directorio NUT inválido o enlace simbólico: {}",
+            parent.display()
+        )));
+    }
+    let name = p
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| NasError::Invalid(format!("nombre de archivo NUT inválido: {path}")))?;
+    let entropy = generate_random_hex_secret()?;
+    let tmp = parent.join(format!(
+        ".nas_tmp_{name}_{}_{}",
+        std::process::id(),
+        &entropy[..8]
+    ));
+
     let mut f = std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(mode)
-        .open(p)
-        .map_err(|e| NasError::io(p, e))?;
-    f.write_all(content.as_bytes())
-        .map_err(|e| NasError::io(p, e))?;
-    std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode))
-        .map_err(|e| NasError::io(p, e))?;
+        .open(&tmp)
+        .map_err(|e| NasError::io(&tmp, e))?;
+    if let Err(e) = f.write_all(content.as_bytes()).and_then(|()| f.sync_all()) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(NasError::io(&tmp, e));
+    }
+    if let Err(e) = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode)) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(NasError::io(&tmp, e));
+    }
+    if let Some(runner) = chown_root_nut {
+        let _ = runner.run(&CommandSpec::new("chown").args(["root:nut", &tmp.to_string_lossy()]));
+    }
+    if let Err(e) = std::fs::rename(&tmp, p) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(NasError::io(p, e));
+    }
     Ok(())
 }
 
@@ -366,18 +403,16 @@ pub fn configure_usb(runner: &Runner, confirm: &str, min_battery_pct: u8) -> Nas
     let cfgs = render_nut_configs(&driver, &secret, min_battery_pct);
 
     std::fs::create_dir_all("/etc/nut").map_err(|e| NasError::io(Path::new("/etc/nut"), e))?;
-    write_nut_file("/etc/nut/nut.conf", &cfgs.nut_conf, 0o644)?;
-    write_nut_file("/etc/nut/ups.conf", &cfgs.ups_conf, 0o644)?;
-    write_nut_file("/etc/nut/upsd.conf", &cfgs.upsd_conf, 0o640)?;
-    write_nut_file("/etc/nut/upsd.users", &cfgs.upsd_users, 0o640)?;
-    write_nut_file("/etc/nut/upsmon.conf", &cfgs.upsmon_conf, 0o640)?;
-
-    let _ = runner.run(&CommandSpec::new("chown").args([
-        "root:nut",
-        "/etc/nut/upsd.conf",
-        "/etc/nut/upsd.users",
+    write_nut_file("/etc/nut/nut.conf", &cfgs.nut_conf, 0o644, None)?;
+    write_nut_file("/etc/nut/ups.conf", &cfgs.ups_conf, 0o644, None)?;
+    write_nut_file("/etc/nut/upsd.conf", &cfgs.upsd_conf, 0o640, Some(runner))?;
+    write_nut_file("/etc/nut/upsd.users", &cfgs.upsd_users, 0o640, Some(runner))?;
+    write_nut_file(
         "/etc/nut/upsmon.conf",
-    ]));
+        &cfgs.upsmon_conf,
+        0o640,
+        Some(runner),
+    )?;
 
     let driver_unit_ok = runner
         .run(&CommandSpec::new("systemctl").args(["restart", "nut-driver@nasups.service"]))
@@ -416,6 +451,7 @@ pub fn disable(runner: &Runner, confirm: &str) -> NasResult<String> {
             "/etc/nut/nut.conf",
             "# Generado por nas_debian\nMODE=none\n",
             0o644,
+            None,
         )?;
     }
     Ok("monitoreo UPS deshabilitado".into())
@@ -474,5 +510,21 @@ ups.status: OL
         assert_eq!(st.battery_charge, None);
         assert_eq!(st.runtime_seconds, None);
         assert_eq!(st.load_percent, None);
+    }
+
+    #[test]
+    fn write_nut_file_escribe_atomico_con_permisos_y_sin_symlinks() {
+        use std::os::unix::fs::PermissionsExt;
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("nas-nut-test-{}-{nanos}", std::process::id()));
+        let target = dir.join("upsd.users");
+        write_nut_file(&target.to_string_lossy(), "secret_cfg", 0o640, None).unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "secret_cfg");
+        let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o640);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
