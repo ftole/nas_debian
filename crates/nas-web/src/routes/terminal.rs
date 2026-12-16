@@ -287,7 +287,19 @@ pub async fn terminal_kill(
             .await;
             axum::Json(ApiResponse::<serde_json::Value>::ok_empty("Sesión cerrada")).into_response()
         }
-        Err(error) => server_error(&error),
+        Err(error) => {
+            audit_ip(
+                &state,
+                &headers,
+                &user,
+                "terminal_kill",
+                "sesion",
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
     }
 }
 
