@@ -33,7 +33,29 @@ fn sha256_hex(value: &str) -> String {
     hex::encode(hasher.finalize())
 }
 
-fn temp_dir(tag: &str) -> PathBuf {
+/// Directorio temporal con limpieza garantizada (RAII) incluso si la prueba falla.
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl std::ops::Deref for TempDir {
+    type Target = PathBuf;
+    fn deref(&self) -> &PathBuf {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for TempDir {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+fn temp_dir(tag: &str) -> TempDir {
     let dir = std::env::temp_dir().join(format!(
         "nas-web-{tag}-{}-{}",
         std::process::id(),
@@ -43,7 +65,7 @@ fn temp_dir(tag: &str) -> PathBuf {
             .unwrap_or(0)
     ));
     std::fs::create_dir_all(&dir).expect("dir");
-    dir
+    TempDir(dir)
 }
 
 fn paths_for(dir: &Path) -> NasPaths {
@@ -58,13 +80,14 @@ fn paths_for(dir: &Path) -> NasPaths {
     paths
 }
 
-fn app(role: ServerRole) -> Router {
+fn app(role: ServerRole) -> (Router, TempDir) {
     let dir = temp_dir("app");
     let db = Db::in_memory().expect("db");
     db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
         .expect("usuario");
     let auth = Auth::new(db, 3600, false);
-    router(AppState::new(auth, paths_for(&dir), role))
+    let router = router(AppState::new(auth, paths_for(&dir), role));
+    (router, dir)
 }
 
 async fn body_text(response: axum::response::Response) -> String {
@@ -114,7 +137,8 @@ fn get(uri: &str, cookie: &str) -> Request<Body> {
 
 #[tokio::test]
 async fn healthz_responde_sin_sesion() {
-    let response = app(ServerRole::Arquivos)
+    let (test_router, _dir) = app(ServerRole::Arquivos);
+    let response = test_router
         .oneshot(
             Request::builder()
                 .uri("/healthz")
@@ -130,7 +154,8 @@ async fn healthz_responde_sin_sesion() {
 
 #[tokio::test]
 async fn api_sin_sesion_devuelve_401() {
-    let response = app(ServerRole::Arquivos)
+    let (test_router, _dir) = app(ServerRole::Arquivos);
+    let response = test_router
         .oneshot(
             Request::builder()
                 .uri("/api/metrics")
@@ -148,7 +173,8 @@ async fn api_sin_sesion_devuelve_401() {
 
 #[tokio::test]
 async fn login_incorrecto_devuelve_401() {
-    let response = app(ServerRole::Arquivos)
+    let (test_router, _dir) = app(ServerRole::Arquivos);
+    let response = test_router
         .oneshot(login_request("admin", "incorrecta"))
         .await
         .expect("respuesta");
@@ -158,7 +184,7 @@ async fn login_incorrecto_devuelve_401() {
 
 #[tokio::test]
 async fn login_rate_limit_y_usuario_inexistente() {
-    let test_app = app(ServerRole::Arquivos);
+    let (test_app, _dir) = app(ServerRole::Arquivos);
 
     let response = test_app
         .clone()
@@ -188,7 +214,7 @@ async fn login_rate_limit_y_usuario_inexistente() {
 
 #[tokio::test]
 async fn sesion_permite_metricas_y_red() {
-    let app = app(ServerRole::Arquivos);
+    let (app, _dir) = app(ServerRole::Arquivos);
     let cookie = cookie_for(&app).await;
 
     for uri in ["/api/metrics", "/api/network", "/api/users"] {
@@ -206,7 +232,7 @@ async fn sesion_permite_metricas_y_red() {
 
 #[tokio::test]
 async fn shares_lista_los_recursos_del_smb_conf() {
-    let app = app(ServerRole::Arquivos);
+    let (app, _dir) = app(ServerRole::Arquivos);
     let cookie = cookie_for(&app).await;
 
     let response = app
@@ -227,7 +253,7 @@ async fn shares_lista_los_recursos_del_smb_conf() {
 
 #[tokio::test]
 async fn shares_rechaza_el_rol_backup() {
-    let app = app(ServerRole::Backup);
+    let (app, _dir) = app(ServerRole::Backup);
     let cookie = cookie_for(&app).await;
 
     let response = app
@@ -239,7 +265,7 @@ async fn shares_rechaza_el_rol_backup() {
 
 #[tokio::test]
 async fn dashboard_redirige_sin_sesion_y_carga_con_sesion() {
-    let app = app(ServerRole::Arquivos);
+    let (app, _dir) = app(ServerRole::Arquivos);
 
     let response = app
         .clone()
@@ -301,7 +327,8 @@ async fn la_sesion_persiste_entre_reinicios() {
 
 #[tokio::test]
 async fn cabeceras_de_seguridad_presentes() {
-    let response = app(ServerRole::Arquivos)
+    let (test_router, _dir) = app(ServerRole::Arquivos);
+    let response = test_router
         .oneshot(
             Request::builder()
                 .uri("/healthz")
@@ -345,7 +372,7 @@ fn upload_body(boundary: &str, dir: &str, filename: &str, content: &str) -> Body
     Body::from(body)
 }
 
-fn app_with_fixtures(role: ServerRole, backup: Option<(&str, &str)>) -> (Router, PathBuf) {
+fn app_with_fixtures(role: ServerRole, backup: Option<(&str, &str)>) -> (Router, TempDir) {
     let dir = temp_dir("f3d");
     let db = Db::in_memory().expect("db");
     db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
