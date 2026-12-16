@@ -193,13 +193,8 @@ impl FileRoot {
                 candidates.push(data_staging);
             }
         }
-        let state_staging = state_dir
-            .map(|p| p.join("staging"))
-            .unwrap_or_else(|| PathBuf::from("/var/lib/nas/staging"));
-        if !candidates.contains(&state_staging) {
-            candidates.push(state_staging);
-        }
-        candidates.push(std::env::temp_dir());
+        // Nunca se usa `/tmp` (tmpfs en RAM) ni `/var` (en `/`) para staging de ZIP.
+        let _ = state_dir;
 
         let (staging_dir, free_opt) =
             select_staging_dir_from_candidates(&candidates, required_free, true).ok_or_else(
@@ -645,6 +640,29 @@ mod ziptests {
             .map(|i| archive.by_index(i).unwrap().name().to_string())
             .collect();
         assert_eq!(names, vec!["valido.txt".to_string()]);
+        drop(temp_zip);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn staging_nunca_cae_a_tmp_ni_a_var_lib_nas() {
+        let root = root("staging-sin-tmp");
+        let base = root.root();
+        let target = base.join("carpeta");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("archivo.txt"), b"contenido").unwrap();
+
+        let staging_state = base.join("_state");
+        let (temp_zip, _) = root
+            .zip_temp_in("carpeta", Some(&staging_state), Some(base))
+            .unwrap();
+        let parent = temp_zip.path().parent().unwrap().to_path_buf();
+        assert_eq!(
+            parent.file_name().and_then(|n| n.to_str()),
+            Some(".nas_staging")
+        );
+        assert!(!parent.starts_with("/var/lib/nas"));
+        assert!(!staging_state.join("staging").exists());
         drop(temp_zip);
         let _ = std::fs::remove_dir_all(base);
     }
