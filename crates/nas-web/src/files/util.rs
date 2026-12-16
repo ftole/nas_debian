@@ -47,10 +47,12 @@ pub fn sanitize_filename(name: &str) -> NasResult<String> {
     Ok(name.to_string())
 }
 
-const DIR_SIZE_CACHE_TTL: Duration = Duration::from_secs(60);
+const DIR_SIZE_CACHE_TTL: Duration = Duration::from_secs(180);
 const DIR_SIZE_CACHE_MAX_ENTRIES: usize = 512;
 const DIR_LIST_SIZE_MAX_ENTRIES: usize = 512;
 const DIR_LIST_SIZE_MAX_DURATION: Duration = Duration::from_millis(25);
+const DIR_REAL_SIZE_MAX_INODES: usize = 250_000;
+const DIR_REAL_SIZE_TIMEOUT: Duration = Duration::from_secs(20);
 
 type DirSizeCacheMap = HashMap<PathBuf, (i64, u64, Instant)>;
 
@@ -91,43 +93,172 @@ pub(super) fn entry_metadata(entry: &std::fs::DirEntry) -> (bool, u64, i64) {
         .map_or(0, |duration| duration.as_secs() as i64);
     let size = if is_dir {
         let path = entry.path();
-        if is_heavy_subtree(&path) {
+        let now = Instant::now();
+        let cached = dir_size_cache().lock().ok().and_then(|cache| {
+            cache.get(&path).and_then(|(m, sz, at)| {
+                if *m == modified && now.duration_since(*at) < DIR_SIZE_CACHE_TTL {
+                    Some(*sz)
+                } else {
+                    None
+                }
+            })
+        });
+        if let Some(sz) = cached {
+            sz
+        } else if is_heavy_subtree(&path) {
             0
         } else {
-            let now = Instant::now();
-            let cached = dir_size_cache().lock().ok().and_then(|cache| {
-                cache.get(&path).and_then(|(m, sz, at)| {
-                    if *m == modified && now.duration_since(*at) < DIR_SIZE_CACHE_TTL {
-                        Some(*sz)
-                    } else {
-                        None
-                    }
-                })
-            });
-            if let Some(sz) = cached {
-                sz
-            } else {
-                let computed = dir_size_recursive_bounded_timed(
-                    &path,
-                    DIR_LIST_SIZE_MAX_ENTRIES,
-                    DIR_LIST_SIZE_MAX_DURATION,
-                );
-                if let Ok(mut cache) = dir_size_cache().lock() {
-                    if cache.len() >= DIR_SIZE_CACHE_MAX_ENTRIES {
-                        cache.retain(|_, (_, _, at)| now.duration_since(*at) < DIR_SIZE_CACHE_TTL);
-                        if cache.len() >= DIR_SIZE_CACHE_MAX_ENTRIES {
-                            cache.clear();
-                        }
-                    }
-                    cache.insert(path, (modified, computed, now));
-                }
-                computed
-            }
+            let computed = dir_size_recursive_bounded_timed(
+                &path,
+                DIR_LIST_SIZE_MAX_ENTRIES,
+                DIR_LIST_SIZE_MAX_DURATION,
+            );
+            store_dir_size_cache(path, modified, computed, now);
+            computed
         }
     } else {
         metadata.len()
     };
     (is_dir, size, modified)
+}
+
+fn dir_modified_secs(path: &Path) -> i64 {
+    std::fs::symlink_metadata(path)
+        .ok()
+        .and_then(|m| m.modified().ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+fn store_dir_size_cache(path: PathBuf, modified: i64, size: u64, now: Instant) {
+    if let Ok(mut cache) = dir_size_cache().lock() {
+        if cache.len() >= DIR_SIZE_CACHE_MAX_ENTRIES {
+            cache.retain(|_, (_, _, at)| now.duration_since(*at) < DIR_SIZE_CACHE_TTL);
+            if cache.len() >= DIR_SIZE_CACHE_MAX_ENTRIES {
+                cache.clear();
+            }
+        }
+        cache.insert(path, (modified, size, now));
+    }
+}
+
+#[cfg(unix)]
+fn real_dir_size_fallback(root: &Path, seen: &mut std::collections::HashSet<(u64, u64)>) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    let started = Instant::now();
+    let mut total = 0u64;
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        if started.elapsed() >= DIR_REAL_SIZE_TIMEOUT {
+            break;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(meta) = std::fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.is_dir() {
+                stack.push(entry.path());
+            } else if meta.is_file() {
+                let count = if seen.len() < DIR_REAL_SIZE_MAX_INODES {
+                    seen.insert((meta.dev(), meta.ino()))
+                } else {
+                    true
+                };
+                if count {
+                    total = total.saturating_add(meta.blocks().saturating_mul(512));
+                }
+            }
+        }
+    }
+    total
+}
+
+#[cfg(not(unix))]
+fn real_dir_size_fallback(root: &Path, _seen: &mut std::collections::HashSet<(u64, u64)>) -> u64 {
+    dir_size_recursive_bounded_timed(root, DIR_REAL_SIZE_MAX_INODES, DIR_REAL_SIZE_TIMEOUT)
+}
+
+/// Calcula el peso real en disco de cada subcarpeta deduplicando hardlinks.
+pub fn compute_real_dir_sizes(subdirs: &[(String, PathBuf)]) -> HashMap<String, u64> {
+    let mut out = HashMap::new();
+    if subdirs.is_empty() {
+        return out;
+    }
+
+    let now = Instant::now();
+    let mut pending: Vec<(String, PathBuf, i64)> = Vec::new();
+    for (rel, path) in subdirs {
+        let modified = dir_modified_secs(path);
+        let cached = dir_size_cache().lock().ok().and_then(|cache| {
+            cache.get(path).and_then(|(m, sz, at)| {
+                if *m == modified && now.duration_since(*at) < DIR_SIZE_CACHE_TTL {
+                    Some(*sz)
+                } else {
+                    None
+                }
+            })
+        });
+        if let Some(sz) = cached {
+            out.insert(rel.clone(), sz);
+        } else {
+            pending.push((rel.clone(), path.clone(), modified));
+        }
+    }
+
+    if pending.is_empty() {
+        return out;
+    }
+
+    let mut args: Vec<String> = vec![
+        "-n".into(),
+        "19".into(),
+        "ionice".into(),
+        "-c".into(),
+        "3".into(),
+        "du".into(),
+        "-s".into(),
+        "-B1".into(),
+        "--one-file-system".into(),
+        "--".into(),
+    ];
+    for (_, path, _) in &pending {
+        args.push(path.to_string_lossy().to_string());
+    }
+
+    let mut parsed_by_path: HashMap<String, u64> = HashMap::new();
+    if let Ok(res) = nas_exec::Runner::new().run(
+        &nas_exec::CommandSpec::new("nice")
+            .args(args)
+            .timeout(DIR_REAL_SIZE_TIMEOUT),
+    ) {
+        if res.is_success() || !res.stdout.trim().is_empty() {
+            for line in res.stdout.lines() {
+                if let Some((bytes_str, path_str)) = line.split_once('\t') {
+                    if let Ok(bytes) = bytes_str.trim().parse::<u64>() {
+                        parsed_by_path.insert(path_str.trim().to_string(), bytes);
+                    }
+                }
+            }
+        }
+    }
+
+    let mut seen_inodes = std::collections::HashSet::<(u64, u64)>::new();
+    let finish_at = Instant::now();
+    for (rel, path, modified) in pending {
+        let key = path.to_string_lossy().to_string();
+        let bytes = parsed_by_path
+            .remove(&key)
+            .unwrap_or_else(|| real_dir_size_fallback(&path, &mut seen_inodes));
+        store_dir_size_cache(path, modified, bytes, finish_at);
+        out.insert(rel, bytes);
+    }
+    out
 }
 
 #[cfg(unix)]
