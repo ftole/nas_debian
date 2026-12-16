@@ -77,13 +77,13 @@ impl BackupTask {
 
                 let mut step = Vec::new();
                 if !use_key {
+                    let cred = self
+                        .credentials_file
+                        .clone()
+                        .unwrap_or_else(|| format!("/etc/backup-credentials/{}.pass", self.id));
                     step.push("sshpass".into());
-                    if let Some(cred) = &self.credentials_file {
-                        step.push("-f".into());
-                        step.push(cred.clone());
-                    } else {
-                        step.push("-e".into());
-                    }
+                    step.push("-f".into());
+                    step.push(cred);
                 }
                 step.extend([
                     "rsync".into(),
