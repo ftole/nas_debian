@@ -175,5 +175,28 @@ _extraer_bloque_sudoers() {
     rm -f "$tmp"
 }
 
+@test "el fragmento sudoers de packaging/install.sh es valido para visudo y acota realm y rollback" {
+    local tmp
+    tmp="$(mktemp)"
+    awk '
+        /^cat > "\$SUDOERS_FILE" <<'\''SUDO'\''$/ { capture=1; next }
+        capture && /^SUDO$/ { capture=0; exit }
+        capture { print }
+    ' packaging/install.sh > "$tmp"
+    [ -s "$tmp" ]
+
+    if ! command -v visudo >/dev/null 2>&1; then
+        rm -f "$tmp"
+        skip "visudo no instalado en PATH"
+    fi
+    run visudo -cf "$tmp"
+    [ "$status" -eq 0 ]
+
+    run grep -Eq '(--version \*|realm (discover|join|leave --remove --user) \*)' "$tmp"
+    [ "$status" -ne 0 ]
+
+    rm -f "$tmp"
+}
+
 
 
