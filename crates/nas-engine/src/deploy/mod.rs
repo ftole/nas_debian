@@ -258,9 +258,8 @@ impl DeployParams {
         steps
     }
 
-    /// Invocación equivalente a `deploy.sh` (ejecución transitoria auditada).
+    /// Invocación de referencia de `deploy.sh` para plan/auditoría sin exponer contraseñas en `argv`.
     pub fn deploy_sh_invocation(&self, repo_dir: &str, password_token: &str) -> Vec<String> {
-        let pass = self.admin_password.as_deref().unwrap_or(password_token);
         let mut argv = vec![
             "bash".to_string(),
             format!("{}/src/core/deploy.sh", repo_dir.trim_end_matches('/')),
@@ -268,7 +267,7 @@ impl DeployParams {
             self.workgroup.clone(),
             self.netbios.clone(),
             self.admin_user.clone(),
-            pass.to_string(),
+            password_token.to_string(),
             self.role.as_str().to_string(),
             "--force".to_string(),
             "--confirm".to_string(),
@@ -483,9 +482,10 @@ mod tests {
     }
 
     #[test]
-    fn invocacion_de_deploy_sh_incluye_rol_y_banderas() {
+    fn invocacion_de_deploy_sh_incluye_rol_y_banderas_sin_exponer_secreto() {
         let mut backup = params(ServerRole::Backup);
         backup.keep_data = true;
+        backup.admin_password = Some("SecretoUltraConfidencial123".to_string());
         let argv = backup.deploy_sh_invocation("/opt/nas_debian", "-");
 
         assert_eq!(argv[0], "bash");
@@ -493,5 +493,9 @@ mod tests {
         assert!(argv.contains(&"BACKUP".to_string()));
         assert!(argv.contains(&"--force".to_string()));
         assert!(argv.contains(&"--keep-data".to_string()));
+        assert!(argv.contains(&"-".to_string()));
+        assert!(!argv
+            .iter()
+            .any(|arg| arg.contains("SecretoUltraConfidencial123")));
     }
 }
