@@ -86,6 +86,11 @@ function applyRoleUi() {
     const backupView = document.getElementById('view-backups');
     if (backupView) backupView.style.display = 'none';
   }
+  if (window.NAS_SERVER_ROLE === 'BACKUP' && AppState.files.root === 'nas') {
+    AppState.files.root = 'backups';
+    const rootSel = document.getElementById('files-root-select');
+    if (rootSel) rootSel.value = 'backups';
+  }
 }
 
 function switchView(viewName, updateHash = true) {
