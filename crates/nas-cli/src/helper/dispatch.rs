@@ -293,8 +293,20 @@ pub fn run_helper(action: HelperAction, json: bool) -> NasResult<ExitCode> {
                     } else {
                         (Some(p), None)
                     }
+                } else if let Some(c_val) = content {
+                    if c_val == "-" {
+                        let text = read_stdin_line()?;
+                        (file, Some(text))
+                    } else {
+                        return Err(NasError::Denied(
+                            "por seguridad, envíe el contenido por stdin usando '-' en lugar de --content".into(),
+                        ));
+                    }
+                } else if file.is_some() {
+                    (file, None)
                 } else {
-                    (file, content)
+                    let text = read_stdin_line()?;
+                    (None, Some(text))
                 };
                 backup::write_cred(&id, f.as_deref(), c.as_deref())?
             }
@@ -309,9 +321,13 @@ pub fn run_helper(action: HelperAction, json: bool) -> NasResult<ExitCode> {
                 user,
                 password,
             } => {
-                let pass = match password {
-                    Some(p) if p != "-" => p,
-                    _ => read_stdin_line()?,
+                let pass = match password.as_deref() {
+                    Some("-") | None => read_stdin_line()?,
+                    Some(_) => {
+                        return Err(NasError::Denied(
+                            "por seguridad, envíe la contraseña por stdin usando '-'".into(),
+                        ));
+                    }
                 };
                 backup::test_cifs_conn(&runner, &host, &share, &user, &pass)?
             }
@@ -321,9 +337,13 @@ pub fn run_helper(action: HelperAction, json: bool) -> NasResult<ExitCode> {
                 user,
                 password,
             } => {
-                let pass = match password {
-                    Some(p) if p != "-" => p,
-                    _ => read_stdin_line()?,
+                let pass = match password.as_deref() {
+                    Some("-") | None => read_stdin_line()?,
+                    Some(_) => {
+                        return Err(NasError::Denied(
+                            "por seguridad, envíe la contraseña por stdin usando '-'".into(),
+                        ));
+                    }
                 };
                 backup::test_ssh_conn(&runner, &host, port, &user, &pass)?
             }
