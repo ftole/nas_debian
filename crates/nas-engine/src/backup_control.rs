@@ -3,6 +3,8 @@
 //! Las operaciones se delegan en `nas-backup-manage`, un helper root con lista
 //! blanca de acciones, para no conceder al servicio web permisos generales.
 
+use std::time::Duration;
+
 use nas_exec::{CommandSpec, Runner, SudoMode};
 
 /// Identificador válido de tarea (`[A-Za-z0-9_-]{1,32}`).
@@ -18,7 +20,24 @@ pub fn valid_id(id: &str) -> bool {
 /// Límite de líneas de bitácora devueltas al panel.
 pub const MAX_LOG_LINES: usize = 500;
 
-fn helper(runner: &Runner, args: &[&str]) -> Result<String, String> {
+const DEFAULT_HELPER_TIMEOUT: Duration = Duration::from_secs(60);
+const FREEZE_HELPER_TIMEOUT: Duration = Duration::from_secs(1800);
+const DELETE_PERMANENT_HELPER_TIMEOUT: Duration = Duration::from_secs(1200);
+
+fn restore_helper_timeout() -> Duration {
+    let secs = std::env::var("NAS_RESTORE_TIMEOUT_SECS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(|s| s.clamp(300, 86_400))
+        .unwrap_or(21_600);
+    Duration::from_secs(secs).saturating_add(Duration::from_secs(60))
+}
+
+fn helper_with_timeout(
+    runner: &Runner,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<String, String> {
     let mut argv: Vec<String> = vec!["helper".to_string(), "backup-manage".to_string()];
     argv.extend(args.iter().map(|arg| (*arg).to_string()));
     let output = runner
@@ -26,7 +45,7 @@ fn helper(runner: &Runner, args: &[&str]) -> Result<String, String> {
             &CommandSpec::new("/usr/local/bin/nas")
                 .args(argv)
                 .sudo(SudoMode::Passwordless)
-                .timeout(std::time::Duration::from_secs(60)),
+                .timeout(timeout),
         )
         .map_err(|error| error.to_string())?;
     if output.is_success() {
@@ -36,6 +55,10 @@ fn helper(runner: &Runner, args: &[&str]) -> Result<String, String> {
     } else {
         Err(output.stderr)
     }
+}
+
+fn helper(runner: &Runner, args: &[&str]) -> Result<String, String> {
+    helper_with_timeout(runner, args, DEFAULT_HELPER_TIMEOUT)
 }
 
 /// Ejecuta la tarea en segundo plano (no bloquea la petición HTTP).
@@ -63,14 +86,25 @@ pub fn logs(runner: &Runner, id: &str, lines: usize) -> Result<String, String> {
     helper(runner, &["logs", id, &lines])
 }
 
+fn build_restore_args<'a>(id: &'a str, snapshot: &'a str, target: Option<&'a str>) -> Vec<&'a str> {
+    match target {
+        Some(tgt) if !tgt.trim().is_empty() => {
+            vec!["restore", id, snapshot, "--target", tgt.trim()]
+        }
+        _ => vec!["restore", id, snapshot],
+    }
+}
+
 /// Congela el último snapshot de una tarea como respaldo permanente inmutable (Golden Snapshot).
 pub fn freeze(runner: &Runner, id: &str, tag: Option<&str>) -> Result<String, String> {
     if !valid_id(id) {
         return Err("identificador de tarea inválido".to_string());
     }
     match tag {
-        Some(t) if !t.trim().is_empty() => helper(runner, &["freeze", id, t.trim()]),
-        _ => helper(runner, &["freeze", id]),
+        Some(t) if !t.trim().is_empty() => {
+            helper_with_timeout(runner, &["freeze", id, t.trim()], FREEZE_HELPER_TIMEOUT)
+        }
+        _ => helper_with_timeout(runner, &["freeze", id], FREEZE_HELPER_TIMEOUT),
     }
 }
 
@@ -84,12 +118,8 @@ pub fn restore(
     if !valid_id(id) {
         return Err("identificador de tarea inválido".to_string());
     }
-    match target {
-        Some(tgt) if !tgt.trim().is_empty() => {
-            helper(runner, &["restore", id, snapshot, tgt.trim()])
-        }
-        _ => helper(runner, &["restore", id, snapshot]),
-    }
+    let args = build_restore_args(id, snapshot, target);
+    helper_with_timeout(runner, &args, restore_helper_timeout())
 }
 
 /// Elimina un respaldo permanente inmutable a través del helper privilegiado.
@@ -105,12 +135,20 @@ pub fn delete_permanent(runner: &Runner, id: &str, name: &str) -> Result<String,
     {
         return Err("nombre de respaldo permanente inválido".to_string());
     }
-    helper(runner, &["delete-permanent", id, name])
+    helper_with_timeout(
+        runner,
+        &["delete-permanent", id, name],
+        DELETE_PERMANENT_HELPER_TIMEOUT,
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{delete_permanent, freeze, logs, restore, run, stop, valid_id, MAX_LOG_LINES};
+    use super::{
+        build_restore_args, delete_permanent, freeze, logs, restore, restore_helper_timeout, run,
+        stop, valid_id, DELETE_PERMANENT_HELPER_TIMEOUT, FREEZE_HELPER_TIMEOUT, MAX_LOG_LINES,
+    };
+    use std::time::Duration;
 
     #[test]
     fn valida_identificadores() {
@@ -137,5 +175,20 @@ mod tests {
     #[test]
     fn limite_de_lineas_es_acotado() {
         assert_eq!(MAX_LOG_LINES, 500);
+    }
+
+    #[test]
+    fn restore_pasa_target_como_flag_y_timeouts_mayores_a_60s() {
+        assert_eq!(
+            build_restore_args("tarea1", "FULL_1", Some(" /srv/nas/rest ")),
+            vec!["restore", "tarea1", "FULL_1", "--target", "/srv/nas/rest"]
+        );
+        assert_eq!(
+            build_restore_args("tarea1", "FULL_1", None),
+            vec!["restore", "tarea1", "FULL_1"]
+        );
+        assert!(FREEZE_HELPER_TIMEOUT > Duration::from_secs(60));
+        assert!(DELETE_PERMANENT_HELPER_TIMEOUT > Duration::from_secs(60));
+        assert!(restore_helper_timeout() > Duration::from_secs(300));
     }
 }
