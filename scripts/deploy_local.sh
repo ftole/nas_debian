@@ -115,11 +115,22 @@ if [ -z "${CARGO_BUILD_JOBS:-}" ]; then
     export CARGO_BUILD_JOBS
 fi
 
+run_as_cargo_owner() {
+    local -a env_vars=("PATH=$PATH" "CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS")
+    [ -n "${CARGO_TARGET_DIR:-}" ] && env_vars+=("CARGO_TARGET_DIR=$CARGO_TARGET_DIR")
+    [ -n "${TMPDIR:-}" ] && env_vars+=("TMPDIR=$TMPDIR")
+    if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+        sudo -u "$SUDO_USER" -H env "${env_vars[@]}" "$@"
+    else
+        env "${env_vars[@]}" "$@"
+    fi
+}
+
 run_cargo_build() {
     if command -v ionice >/dev/null 2>&1; then
-        nice -n 10 ionice -c 2 -n 7 cargo "$@"
+        run_as_cargo_owner nice -n 10 ionice -c 2 -n 7 cargo "$@"
     else
-        nice -n 10 cargo "$@"
+        run_as_cargo_owner nice -n 10 cargo "$@"
     fi
 }
 
@@ -143,7 +154,7 @@ resolve_target_dir() {
         return 0
     fi
     local meta_dir=""
-    meta_dir="$(cargo metadata --no-deps --format-version 1 --offline 2>/dev/null \
+    meta_dir="$(run_as_cargo_owner cargo metadata --no-deps --format-version 1 --offline 2>/dev/null \
         | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p' | head -n 1 || true)"
     if [ -n "$meta_dir" ]; then
         printf '%s' "$meta_dir"
@@ -216,11 +227,19 @@ if [ "$RESTART_SERVICE" -eq 1 ]; then
                     if [ "$health_ok" -eq 1 ]; then
                         echo "  -> Healthcheck /healthz OK."
                     else
-                        echo "[!] Advertencia: /healthz no respondió en 127.0.0.1:8080 tras 10 intentos." >&2
+                        echo "[-] Error: /healthz no respondió en 127.0.0.1:8080 tras 10 intentos." >&2
+                        if [ -f "$PREFIX/nas-web.prev" ]; then
+                            echo "    Rollback sugerido: sudo cp -f $PREFIX/nas-web.prev $PREFIX/nas-web && sudo systemctl restart nas-web" >&2
+                        fi
+                        exit 1
                     fi
                 fi
             else
-                echo "[!] Advertencia: nas-web no reporta estado 'active'." >&2
+                echo "[-] Error: nas-web no reporta estado 'active'." >&2
+                if [ -f "$PREFIX/nas-web.prev" ]; then
+                    echo "    Rollback sugerido: sudo cp -f $PREFIX/nas-web.prev $PREFIX/nas-web && sudo systemctl restart nas-web" >&2
+                fi
+                exit 1
             fi
         else
             echo "  (systemctl o nas-web.service no disponible; omite reinicio)"
