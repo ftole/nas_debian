@@ -355,6 +355,7 @@ fn collect_files(
             let entry_name_str = entry_name.to_string_lossy();
             if entry_name_str == ".trash"
                 || entry_name_str == ".nas_staging"
+                || entry_name_str == ".tmp_zip"
                 || entry_name_str.starts_with(".upload-")
                 || (entry_name_str.starts_with("zip_") && entry_name_str.ends_with(".tmp"))
             {
