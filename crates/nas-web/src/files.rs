@@ -18,7 +18,8 @@ pub use stream::{
 };
 pub use trash::TrashEntry;
 pub use util::{
-    dir_size_recursive, dir_size_recursive_bounded, sanitize_filename, set_file_permissions,
+    compute_real_dir_sizes, dir_size_recursive, dir_size_recursive_bounded, sanitize_filename,
+    set_file_permissions,
 };
 use util::{entry_metadata, set_dir_permissions};
 pub use zip::{clean_stale_staging_files_in, free_and_total_bytes_at, ZIP_MAX_BYTES};
@@ -240,6 +241,106 @@ impl FileRoot {
 
         entries.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then(a.name.cmp(&b.name)));
         Ok(entries)
+    }
+
+    /// Busca archivos y carpetas de forma recursiva bajo `relative` sin seguir symlinks.
+    pub fn search(
+        &self,
+        relative: &str,
+        query: &str,
+        max_results: usize,
+        max_visited: usize,
+        timeout: std::time::Duration,
+    ) -> NasResult<(Vec<Entry>, bool)> {
+        let start_dir = self.resolve(relative)?;
+        if !start_dir.is_dir() {
+            return Err(NasError::NotFound(format!(
+                "no es un directorio: {relative}"
+            )));
+        }
+
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() {
+            return Ok((Vec::new(), false));
+        }
+
+        let base_rel = relative.trim_matches('/').to_string();
+        let started = std::time::Instant::now();
+        let mut queue = std::collections::VecDeque::new();
+        queue.push_back((start_dir, base_rel));
+
+        let mut results = Vec::new();
+        let mut visited = 0usize;
+        let mut truncated = false;
+
+        while let Some((dir, rel_prefix)) = queue.pop_front() {
+            if started.elapsed() >= timeout
+                || visited >= max_visited
+                || results.len() >= max_results
+            {
+                truncated = true;
+                break;
+            }
+            let Ok(iter) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for item in iter.flatten() {
+                if started.elapsed() >= timeout
+                    || visited >= max_visited
+                    || results.len() >= max_results
+                {
+                    truncated = true;
+                    break;
+                }
+                let name = item.file_name().to_string_lossy().to_string();
+                if name == ".trash"
+                    || name == ".nas_staging"
+                    || name == ".tmp_zip"
+                    || name == ".freeze_meta.json"
+                    || name.starts_with(".upload-")
+                    || (name.starts_with("zip_") && name.ends_with(".tmp"))
+                {
+                    continue;
+                }
+                let full_path = item.path();
+                let Ok(meta) = std::fs::symlink_metadata(&full_path) else {
+                    continue;
+                };
+                if meta.file_type().is_symlink() {
+                    continue;
+                }
+                visited += 1;
+                let is_dir = meta.is_dir();
+                let rel = if rel_prefix.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{rel_prefix}/{name}")
+                };
+
+                if name.to_lowercase().contains(&needle) {
+                    let modified = meta
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map_or(0, |d| d.as_secs() as i64);
+                    let size = if is_dir { 0 } else { meta.len() };
+                    results.push(Entry {
+                        name,
+                        path: rel.clone(),
+                        is_dir,
+                        size,
+                        modified,
+                    });
+                }
+
+                if is_dir {
+                    queue.push_back((full_path, rel));
+                }
+            }
+        }
+
+        results.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then(a.name.cmp(&b.name)));
+        Ok((results, truncated))
     }
 
     /// Crea un directorio (y sus padres) con permisos de grupo Samba (`2770`).
