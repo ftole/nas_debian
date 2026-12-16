@@ -36,12 +36,13 @@ for bin in "${REQUIRED_BINS[@]}"; do
     fi
 done
 
-TMP_ROOT=$(mktemp -d /tmp/nas_pkg_build.XXXXXX 2>/dev/null || mktemp -d)
+mkdir -p "$OUT_DIR"
+TMP_ROOT="$(mktemp -d "$OUT_DIR/.nas_pkg_stage.XXXXXX")"
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 PKG_NAME="nas_debian-${VERSION}"
 STAGE_DIR="$TMP_ROOT/$PKG_NAME"
-mkdir -p "$STAGE_DIR/bin" "$STAGE_DIR/packaging" "$STAGE_DIR/src" "$STAGE_DIR/scripts" "$OUT_DIR"
+mkdir -p "$STAGE_DIR/bin" "$STAGE_DIR/packaging" "$STAGE_DIR/src" "$STAGE_DIR/scripts"
 
 # 1. Copiar binarios compilados
 for bin in "${REQUIRED_BINS[@]}"; do
