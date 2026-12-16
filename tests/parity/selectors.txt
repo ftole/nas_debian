@@ -242,6 +242,7 @@ files-filter-input
 files-grid-container
 files-hidden-input
 files-normal-view
+files-root-select
 files-sort-select
 files-status-selected
 files-status-size
