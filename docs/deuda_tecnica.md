@@ -1,7 +1,7 @@
 # Deuda Técnica Activa (`v0.1.14`)
 
 > **Para quién es:** equipo de desarrollo que planifica las próximas mejoras de mantenibilidad y cobertura.
-> **Estado actual:** tras completar las olas `v0.1.11`–`v0.1.14` y los **3 lotes de remediación de auditoría** (`66879e4..8c15390`), hay **0 brechas críticas, altas ni medias abiertas** en código, pruebas o CI.
+> **Estado actual:** tras completar las olas `v0.1.11`–`v0.1.14` y los **4 lotes de remediación de auditoría**, hay **0 brechas críticas, altas ni medias abiertas** en código, pruebas o CI.
 
 ---
 
@@ -18,10 +18,10 @@
 ---
 
 <details>
-<summary>Histórico cerrado (v0.1.11–v0.1.14 y Lotes de Auditoría 1–3)</summary>
+<summary>Histórico cerrado (v0.1.11–v0.1.14 y Lotes de Auditoría 1–4)</summary>
 
-* **Seguridad e integridad (cerrado):** `FileRoot` + `.tmp_zip`/`unidades/<id>` + papelera privilegiada (`files-delete` + `.trash/.meta`), `grp_superadmin` protegido contra escalada, `GET /api/logs` restringido a admins, `apply_staged_samba` sin TOCTOU, validación `Ed25519` en `install.sh`/`nas update`, secretos por `stdin` y `sshpass -f` (sin `SSHPASS` ni `argv`), escrituras atómicas `O_EXCL` en `/etc/*`, cero `.expect()` y cero `sh -c` en producción.
-* **Almacenamiento y respaldos (cerrado):** `is_os_disk()` multi-padre, detección de pools Btrfs y PVs antes de `vgremove`, bloqueo de *overmount*, saneamiento `/etc/fstab` (`nofail`), `perm_dest_unit`/`PERM_ROOT` con `stat -c %d` y `mountpoint -q`, promoción `rsync` `0/23/24` + `-s`, RAII `ContainerProtectionGuard` en `backup_dedup.rs`, staging ZIP fuera de `/tmp`/`/var`, y ZIP64 streaming.
+* **Seguridad e integridad (cerrado):** `FileRoot` (`resolve_readable` bloqueando `.trash`, `.nas_staging`, `.tmp_zip`, `LOGS_BACKUP`, `.freeze_meta.json`, `.upload-*`, `zip_*.tmp` y bloqueo de `?root=nas|principal` en rol `BACKUP`) + `.tmp_zip`/`unidades/<id>` + papelera privilegiada (`files-delete` + `.trash/.meta`, verificación de credenciales externas AD/SSSD por PAM `libpam.so.0` sin bypass `sudo`), `grp_superadmin`/grupos maestros protegidos contra escalada en todos los endpoints de usuarios, restauración local restringida a `/srv/nas/`, `GET /api/logs` restringido a admins, `apply_staged_samba` sin TOCTOU, validación `Ed25519` en `install.sh`/`nas update` y `updater.sh` sin descargas ni fallbacks predecibles en `/tmp`, secretos por `stdin` y `sshpass -f` (sin `SSHPASS` ni `argv`), escrituras atómicas `O_EXCL` en `/etc/*`, CSP con `blob:` y `'wasm-unsafe-eval'`, `aide-common` en dependencias base, cero `.expect()` y cero `sh -c` en producción.
+* **Almacenamiento y respaldos (cerrado):** `is_os_disk()` multi-padre, detección de pools Btrfs y PVs/VGs (incluyendo particiones) unificada en `check_and_clean_lvm_for_disks` antes de `pvcreate`/`vgremove` (también al ampliar pools LVM), bloqueo de *overmount*, saneamiento `/etc/fstab` (`nofail`), `perm_dest_unit`/`PERM_ROOT` con `stat -c %d` y `mountpoint -q`, promoción `rsync` `0/23/24` + `-s`, RAII `ContainerProtectionGuard` en `backup_dedup.rs`, staging ZIP fuera de `/tmp`/`/var`, y ZIP64 streaming.
 * **Backend Web, UI y CI (cerrado):** I/O bloqueante movido fuera de Tokio (`run_system_blocking`/`spawn_blocking`), auditoría `SUCCESS`/`FAILED` completa, rate-limits acotados y persistentes, atributos `data-*` en lugar de `onclick` interpolados, UI coherente en rol `BACKUP`, pruebas seguras RAII en servidor activo y puertas CI completas en `ci.yml` + `release.yml`.
 
 </details>
