@@ -278,9 +278,12 @@ pub fn test_ssh_conn(
                 "la contraseña SSH contiene caracteres no permitidos".into(),
             ));
         }
-        let mut spec = CommandSpec::new("sshpass")
+        let temp_pass = crate::deploy::write_unique_temp_file("ssh_pass", &format!("{auth}\n"))?;
+        let pass_str = temp_pass.to_string_lossy().to_string();
+        let spec = CommandSpec::new("sshpass")
             .args([
-                "-e",
+                "-f",
+                &pass_str,
                 "ssh",
                 "-p",
                 &port.to_string(),
@@ -297,15 +300,20 @@ pub fn test_ssh_conn(
                 "true",
             ])
             .timeout(Duration::from_secs(15));
-        spec = spec.env("SSHPASS", auth);
-        (spec, None)
+        (spec, Some(temp_pass))
     };
 
-    let res = safe_runner.run(&spec);
-    if let Some(path) = temp_guard {
-        let _ = std::fs::remove_file(path);
+    struct TempFileGuard(Option<std::path::PathBuf>);
+    impl Drop for TempFileGuard {
+        fn drop(&mut self) {
+            if let Some(path) = self.0.take() {
+                let _ = std::fs::remove_file(path);
+            }
+        }
     }
-    let res = res?;
+    let _temp_guard = TempFileGuard(temp_guard);
+
+    let res = safe_runner.run(&spec)?;
     if res.is_success() {
         Ok(format!("conexión SSH verificada: {user}@{host}:{port}"))
     } else {
