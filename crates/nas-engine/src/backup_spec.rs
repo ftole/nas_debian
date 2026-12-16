@@ -782,5 +782,12 @@ mod tests {
         assert!(runner.contains("stat -c %d \"$BKP_DIR\""));
         assert!(runner.contains("if [ \"$SNAPSHOT_OK\" = \"true\" ]; then"));
         assert!(runner.contains("check_volume_space warn \"$PERM_DIR\""));
+
+        let mut ssh_spec = cifs();
+        ssh_spec.proto = "ssh".to_string();
+        ssh_spec.share.clear();
+        ssh_spec.path = "/srv/datos".to_string();
+        let ssh_runner = ssh_spec.render_runner(Proto::Ssh);
+        assert!(ssh_runner.contains("rsync -aAXH -s"));
     }
 }
