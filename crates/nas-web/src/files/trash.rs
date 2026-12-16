@@ -64,6 +64,7 @@ impl FileRoot {
     /// Mueve un elemento a la papelera interna registrando el usuario que lo eliminó.
     pub fn trash_with_actor(&self, relative: &str, actor: &str) -> NasResult<PathBuf> {
         let source = self.resolve(relative)?;
+        self.check_resolved_not_protected(&source, "envío a papelera")?;
         if source == self.root {
             return Err(NasError::Denied("no se puede eliminar la raíz".into()));
         }
