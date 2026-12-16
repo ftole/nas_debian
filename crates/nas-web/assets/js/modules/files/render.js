@@ -485,8 +485,10 @@ function renderFileBreadcrumbs(breadcrumbs, currentPath) {
   const isProtected = isProtectedFilePath(currentPath);
   const btnUpload = document.getElementById('btn-upload-files');
   const btnNewFolder = document.getElementById('btn-new-folder');
+  const btnNewFile = document.getElementById('btn-new-file');
   if (btnUpload) btnUpload.style.display = isProtected ? 'none' : '';
   if (btnNewFolder) btnNewFolder.style.display = isProtected ? 'none' : '';
+  if (btnNewFile) btnNewFile.style.display = isProtected ? 'none' : '';
 
   const lockBadge = isProtected
     ? ' <span class="badge badge-warn" style="margin-left:8px; font-size:11px;" title="Respaldo inmutable contra ransomware (chattr +i)"><svg class="icon" style="width:12px; height:12px; margin-right:3px; vertical-align:middle;"><use href="#icon-shield"></use></svg>Solo Lectura (Inmutable)</span>'
