@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn files_crea_lista_renombra_y_borra() {
-    let app = app(ServerRole::Arquivos);
+    let (app, _dir) = app(ServerRole::Arquivos);
     let cookie = cookie_for(&app).await;
 
     let response = app
@@ -66,7 +66,7 @@ async fn files_crea_lista_renombra_y_borra() {
 
 #[tokio::test]
 async fn files_rechaza_escape_de_la_raiz() {
-    let app = app(ServerRole::Arquivos);
+    let (app, _dir) = app(ServerRole::Arquivos);
     let cookie = cookie_for(&app).await;
 
     for uri in [
@@ -85,7 +85,7 @@ async fn files_rechaza_escape_de_la_raiz() {
 
 #[tokio::test]
 async fn files_sube_descarga_y_detecta_duplicados() {
-    let app = app(ServerRole::Arquivos);
+    let (app, _dir) = app(ServerRole::Arquivos);
     let cookie = cookie_for(&app).await;
     let boundary = "XBOUNDARYX";
 
@@ -245,7 +245,7 @@ async fn files_sube_descarga_y_detecta_duplicados() {
 
 #[tokio::test]
 async fn files_rechaza_duplicados_en_mismo_lote() {
-    let app = app(ServerRole::Arquivos);
+    let (app, _dir) = app(ServerRole::Arquivos);
     let cookie = cookie_for(&app).await;
     let boundary = "XBOUNDARYMULTI";
 
@@ -293,7 +293,8 @@ async fn files_rechaza_duplicados_en_mismo_lote() {
 
 #[tokio::test]
 async fn files_requiere_sesion() {
-    let response = app(ServerRole::Arquivos)
+    let (test_router, _dir) = app(ServerRole::Arquivos);
+    let response = test_router
         .oneshot(
             Request::builder()
                 .uri("/api/files")
