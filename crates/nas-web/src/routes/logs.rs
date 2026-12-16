@@ -8,22 +8,34 @@ use axum::{
 
 use crate::{
     extractors::AuthenticatedUser,
-    routes::common::{run_json, server_error, ApiResponse, ExtQuery},
+    routes::common::{forbidden, run_json, server_error, ApiResponse, ExtQuery},
     AppState,
 };
 
 /// Logs recientes y legibles: Samba, auditoría del panel, respaldos y journald.
 pub async fn logs(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
     Query(query): Query<ExtQuery>,
 ) -> Response {
     let limit = query.limit.unwrap_or(100).clamp(1, 500);
-    // Por defecto: SOLO eventos del panel web, respaldos y auditoría de Samba.
-    // El ruido interno del kernel (`system`) se muestra sólo si el usuario pide
-    // explícitamente `source=system`.
-    let default_sources = &["admin", "backup", "samba_audit"];
+    let is_admin = user.is_admin();
     let source = query.source.clone().unwrap_or_default();
+    if !is_admin
+        && matches!(
+            nas_engine::LogSource::parse(&source),
+            Some(nas_engine::LogSource::Admin | nas_engine::LogSource::System)
+        )
+    {
+        return forbidden("solo los administradores pueden consultar auditoría administrativa o registros del sistema");
+    }
+    // Por defecto: para operadores solo respaldos y auditoría de Samba;
+    // para administradores se incluye también la auditoría del panel (`admin`).
+    let default_sources: &[&str] = if is_admin {
+        &["admin", "backup", "samba_audit"]
+    } else {
+        &["backup", "samba_audit"]
+    };
     let search = query.q.clone().unwrap_or_default();
     let grouped = query.grouped != Some(0);
 
