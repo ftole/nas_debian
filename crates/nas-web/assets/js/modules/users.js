@@ -253,6 +253,9 @@ let _currentUsersTab = 'users';
 let _pendingUserActionCallback = null;
 
 function switchUsersTab(tab) {
+  if (tab === 'perms' && window.NAS_SERVER_ROLE === 'BACKUP') {
+    tab = 'users';
+  }
   _currentUsersTab = tab;
   ['users', 'groups', 'perms'].forEach(t => {
     const btn = document.getElementById(`usr-tab-btn-${t}`);
@@ -260,7 +263,7 @@ function switchUsersTab(tab) {
     if (btn) btn.classList.toggle('active', t === tab);
     if (panel) panel.style.display = (t === tab) ? 'block' : 'none';
   });
-  if (tab === 'perms') {
+  if (tab === 'perms' && window.NAS_SERVER_ROLE !== 'BACKUP') {
     loadAccessMatrix();
   }
 }
