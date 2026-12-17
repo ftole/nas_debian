@@ -248,29 +248,20 @@ function initApp() {
     item.addEventListener('click', () => {
       const view = item.getAttribute('data-view');
       if (view) switchView(view);
-      const sidebar = document.querySelector('.sidebar');
-      const backdrop = document.getElementById('sidebar-backdrop');
-      if (sidebar && backdrop) {
-        sidebar.classList.remove('open');
-        backdrop.classList.remove('active');
-      }
+      closeSidebar();
     });
   });
 
-  // Toggle de menú móvil
-  const mobileBtn = document.getElementById('mobile-menu-btn');
-  const sidebar = document.querySelector('.sidebar');
+  // Cierre de menú móvil al tocar el backdrop o ampliar pantalla a escritorio
   const backdrop = document.getElementById('sidebar-backdrop');
-  if (mobileBtn && sidebar && backdrop) {
-    mobileBtn.addEventListener('click', () => {
-      sidebar.classList.toggle('open');
-      backdrop.classList.toggle('active');
-    });
-    backdrop.addEventListener('click', () => {
-      sidebar.classList.remove('open');
-      backdrop.classList.remove('active');
-    });
+  if (backdrop) {
+    backdrop.addEventListener('click', closeSidebar);
   }
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 960) {
+      closeSidebar();
+    }
+  });
 
   // Listener de cambios en el hash de la URL (evitar re-ejecución si la vista ya está activa)
   window.addEventListener('hashchange', () => {
@@ -467,6 +458,13 @@ function initApp() {
 // ==============================================================================
 // 15. Notificaciones del sistema (delegadas a modules/notifications.js)
 // ==============================================================================
+
+function closeSidebar() {
+  const sidebar = document.querySelector('.sidebar');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  if (sidebar) sidebar.classList.remove('open');
+  if (backdrop) backdrop.classList.remove('active');
+}
 
 function toggleSidebar() {
   const sidebar = document.querySelector('.sidebar');
