@@ -805,16 +805,89 @@ async fn notificaciones_filtran_por_rol_y_persisten_ack_con_csrf() {
     );
 
     let after_clear = app
+        .clone()
         .oneshot(get("/api/notifications", &admin_cookie))
         .await
         .expect("after");
     let after_json: serde_json::Value =
         serde_json::from_str(&body_text(after_clear).await).expect("json");
     assert_eq!(after_json["data"]["unread_count"].as_u64(), Some(0));
+    assert_eq!(
+        after_json["data"]["notifications"]
+            .as_array()
+            .expect("arr")
+            .len(),
+        2
+    );
+
+    // 5. Descartar individualmente oculta la alerta concreta; clear con dismiss=true vacía la lista
+    let dismiss_req = Request::builder()
+        .method("POST")
+        .uri("/api/notifications/dismiss")
+        .header("cookie", &admin_cookie)
+        .header("x-csrf-token", &admin_csrf)
+        .header("content-type", "application/json")
+        .body(Body::from(format!(
+            r#"{{"id":"backup:failed:t1","fingerprint":"{fp}"}}"#
+        )))
+        .expect("req");
+    assert_eq!(
+        app.clone()
+            .oneshot(dismiss_req)
+            .await
+            .expect("dismiss")
+            .status(),
+        StatusCode::OK
+    );
+
+    let after_dismiss = app
+        .clone()
+        .oneshot(get("/api/notifications", &admin_cookie))
+        .await
+        .expect("after dismiss");
+    let dismiss_json: serde_json::Value =
+        serde_json::from_str(&body_text(after_dismiss).await).expect("json");
+    let remaining = dismiss_json["data"]["notifications"]
+        .as_array()
+        .expect("arr");
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0]["id"], "system:backup_dedup_v2");
+
+    let clear_dismiss_req = Request::builder()
+        .method("POST")
+        .uri("/api/notifications/clear")
+        .header("cookie", &admin_cookie)
+        .header("x-csrf-token", &admin_csrf)
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"dismiss":true}"#))
+        .expect("req");
+    assert_eq!(
+        app.clone()
+            .oneshot(clear_dismiss_req)
+            .await
+            .expect("clear dismiss")
+            .status(),
+        StatusCode::OK
+    );
+
+    let empty_after = app
+        .oneshot(get("/api/notifications", &admin_cookie))
+        .await
+        .expect("empty");
+    let empty_json: serde_json::Value =
+        serde_json::from_str(&body_text(empty_after).await).expect("json");
+    assert!(empty_json["data"]["notifications"]
+        .as_array()
+        .expect("arr")
+        .is_empty());
+
     let entries = db.recent_audit(10).expect("audit");
     assert!(entries
         .iter()
         .any(|e| e.action == "notifications_clear" && e.result == "SUCCESS"));
+    assert!(entries
+        .iter()
+        .any(|e| e.action == "notifications_dismiss" && e.result == "SUCCESS"));
 
     let _ = std::fs::remove_dir_all(&dir);
 }
