@@ -77,10 +77,62 @@ fn is_root() -> bool {
     false
 }
 
+#[cfg(unix)]
+fn validate_action_before_escape(action: &HelperAction) -> NasResult<()> {
+    match action {
+        HelperAction::Accounts {
+            action:
+                AccountsAction::CreateUser {
+                    username, password, ..
+                },
+        } if password != "-" => {
+            if !accounts::is_valid_user(username.trim()) {
+                return Err(NasError::Invalid(
+                    "usuario inválido o reservado del sistema".into(),
+                ));
+            }
+            accounts::validate_password(password)?;
+            Err(NasError::Denied(
+                "por seguridad, envíe la contraseña por stdin usando '-'".into(),
+            ))
+        }
+        HelperAction::Accounts {
+            action:
+                AccountsAction::UpdateUser {
+                    username, password, ..
+                },
+        } if password != "-" && password != "--keep-password" && !password.is_empty() => {
+            if !accounts::is_valid_user(username.trim()) {
+                return Err(NasError::Invalid(
+                    "usuario inválido o reservado del sistema".into(),
+                ));
+            }
+            accounts::validate_password(password)?;
+            Err(NasError::Denied(
+                "por seguridad, envíe la contraseña por stdin usando '-' o '--keep-password'"
+                    .into(),
+            ))
+        }
+        HelperAction::BackupManage {
+            action:
+                BackupManageAction::TestCifs {
+                    password: Some(p), ..
+                }
+                | BackupManageAction::TestSsh {
+                    password: Some(p), ..
+                },
+        } if p != "-" => Err(NasError::Denied(
+            "por seguridad, envíe la contraseña por stdin usando '-'".into(),
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// Ejecuta una acción de helper.
 pub fn run_helper(action: HelperAction, json: bool) -> NasResult<ExitCode> {
     #[cfg(unix)]
     {
+        validate_action_before_escape(&action)?;
         if helper_needs_escape(&action)
             && std::env::var("NAS_ESCAPED").as_deref() != Ok("1")
             && is_root()
@@ -89,7 +141,7 @@ pub fn run_helper(action: HelperAction, json: bool) -> NasResult<ExitCode> {
         {
             let exe =
                 std::env::current_exe().unwrap_or_else(|_| PathBuf::from("/usr/local/bin/nas"));
-            let mut cmd = std::process::Command::new("systemd-run");
+            let mut cmd = std::process::Command::new("/usr/bin/systemd-run");
             cmd.arg("--quiet")
                 .arg("--pipe")
                 .arg("--wait")
