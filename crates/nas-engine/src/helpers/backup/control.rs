@@ -45,7 +45,7 @@ pub fn run_backup_task(runner: &Runner, id: &str) -> NasResult<String> {
         let tasks_arg = format!("TasksMax={tasks_max}");
         runner
             .run(
-                &CommandSpec::new("systemd-run")
+                &CommandSpec::new("/usr/bin/systemd-run")
                     .args([
                         "--quiet",
                         "--no-block",
@@ -74,7 +74,7 @@ pub fn run_backup_task(runner: &Runner, id: &str) -> NasResult<String> {
             )?
             .ensure_success()?;
     } else {
-        std::process::Command::new("nice")
+        std::process::Command::new("/usr/bin/nice")
             .args(["-n", "10", &runner_path])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
