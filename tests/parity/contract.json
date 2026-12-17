@@ -1075,7 +1075,6 @@
       "logs-search-input",
       "logs-table-body",
       "masthead-hostname",
-      "mobile-menu-btn",
       "modal-backup-logs-content",
       "modal-backup-logs-title",
       "modal-confirm",
@@ -1515,7 +1514,7 @@
   "counts": {
     "layout_ids": 547,
     "layout_classes": 159,
-    "app_ids": 491,
+    "app_ids": 490,
     "app_selectors": 46,
     "app_endpoints": 97,
     "inline_handlers": 49
