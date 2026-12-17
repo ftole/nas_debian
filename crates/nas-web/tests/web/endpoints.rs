@@ -657,3 +657,164 @@ async fn system_updates_expone_releases_y_rollback_valida_confirmacion_y_version
         .expect("missing ver");
     assert_eq!(missing_ver.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn notificaciones_filtran_por_rol_y_persisten_ack_con_csrf() {
+    let dir = temp_dir("web_notifications_flow");
+    let paths = paths_for(&dir);
+    std::fs::create_dir_all(paths.data_root.join("BACKUPS_HISTORICOS")).expect("hist");
+    let bkp_runners = dir.join("backup_runners");
+    let bkp_logs = dir.join("LOGS_BACKUP");
+    std::fs::create_dir_all(&bkp_runners).expect("runners");
+    std::fs::create_dir_all(&bkp_logs).expect("logs");
+    let runner_script = format!(
+        "#!/bin/bash\nSRC_PATH=\"/datos\"\nDEST_DIR=\"{}\"\nLOG_DIR=\"{}\"\n",
+        paths.data_root.join("BACKUPS_HISTORICOS").display(),
+        bkp_logs.display()
+    );
+    std::fs::write(bkp_runners.join("backup_t1.sh"), runner_script).expect("runner");
+    std::fs::write(
+        bkp_logs.join("backup_t1.log"),
+        "[2026-12-17 09:00:00] [t1] [BACKUP_FAILED] [err] Error de red CIFS\n",
+    )
+    .expect("log");
+
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
+        .expect("admin");
+    db.upsert_user("operador", &sha256_hex("Secreta123"), "operator")
+        .expect("op");
+
+    let auth = Auth::with_csrf_secret(db.clone(), 3600, false, [0x33u8; 32]);
+    let admin_sess = auth
+        .login("admin", "Secreta123", chrono::Utc::now().timestamp())
+        .expect("login")
+        .expect("s");
+    let op_sess = auth
+        .login("operador", "Secreta123", chrono::Utc::now().timestamp())
+        .expect("login")
+        .expect("s");
+    let admin_cookie = format!("nas_session={admin_sess}");
+    let op_cookie = format!("nas_session={op_sess}");
+    let admin_csrf = auth.csrf_for_session(&admin_sess);
+
+    let app = router(AppState::new(auth, paths, ServerRole::Backup).with_backup_dir(&bkp_runners));
+
+    // 1. Sin sesión responde 401
+    let unauth = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/notifications")
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("resp");
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+    // 2. Asset JS de notificaciones se sirve correctamente
+    let js_res = app
+        .clone()
+        .oneshot(get("/js/modules/notifications.js", &admin_cookie))
+        .await
+        .expect("js");
+    assert_eq!(js_res.status(), StatusCode::OK);
+    assert!(body_text(js_res).await.contains("pollNotifications"));
+
+    // 3. Operador ve el fallo de respaldo pero NO la alerta admin_only (system:backup_dedup_v2)
+    let op_res = app
+        .clone()
+        .oneshot(get("/api/notifications", &op_cookie))
+        .await
+        .expect("op");
+    assert_eq!(op_res.status(), StatusCode::OK);
+    let op_json: serde_json::Value = serde_json::from_str(&body_text(op_res).await).expect("json");
+    let op_ids: Vec<&str> = op_json["data"]["notifications"]
+        .as_array()
+        .expect("arr")
+        .iter()
+        .filter_map(|x| x["id"].as_str())
+        .collect();
+    assert!(op_ids.contains(&"backup:failed:t1"));
+    assert!(!op_ids.contains(&"system:backup_dedup_v2"));
+
+    // 4. Admin ve ambas y puede reconocer con CSRF (sin CSRF rechaza 403)
+    let admin_res = app
+        .clone()
+        .oneshot(get("/api/notifications", &admin_cookie))
+        .await
+        .expect("admin");
+    assert_eq!(admin_res.status(), StatusCode::OK);
+    let admin_json: serde_json::Value =
+        serde_json::from_str(&body_text(admin_res).await).expect("json");
+    let admin_items = admin_json["data"]["notifications"].as_array().expect("arr");
+    assert!(admin_items.iter().any(|x| x["id"] == "backup:failed:t1"));
+    assert!(admin_items
+        .iter()
+        .any(|x| x["id"] == "system:backup_dedup_v2"));
+    assert_eq!(admin_json["data"]["unread_count"].as_u64(), Some(2));
+
+    let no_csrf_ack = app
+        .clone()
+        .oneshot(post_json(
+            "/api/notifications/ack",
+            &admin_cookie,
+            r#"{"id":"backup:failed:t1","fingerprint":"x"}"#,
+        ))
+        .await
+        .expect("no csrf");
+    assert_eq!(no_csrf_ack.status(), StatusCode::FORBIDDEN);
+
+    let fp = admin_items
+        .iter()
+        .find(|x| x["id"] == "backup:failed:t1")
+        .and_then(|x| x["fingerprint"].as_str())
+        .expect("fp")
+        .to_string();
+    let ack_req = Request::builder()
+        .method("POST")
+        .uri("/api/notifications/ack")
+        .header("cookie", &admin_cookie)
+        .header("x-csrf-token", &admin_csrf)
+        .header("content-type", "application/json")
+        .body(Body::from(format!(
+            r#"{{"id":"backup:failed:t1","fingerprint":"{fp}"}}"#
+        )))
+        .expect("req");
+    assert_eq!(
+        app.clone().oneshot(ack_req).await.expect("ack").status(),
+        StatusCode::OK
+    );
+
+    let clear_req = Request::builder()
+        .method("POST")
+        .uri("/api/notifications/clear")
+        .header("cookie", &admin_cookie)
+        .header("x-csrf-token", &admin_csrf)
+        .header("content-type", "application/json")
+        .body(Body::from("{}"))
+        .expect("req");
+    assert_eq!(
+        app.clone()
+            .oneshot(clear_req)
+            .await
+            .expect("clear")
+            .status(),
+        StatusCode::OK
+    );
+
+    let after_clear = app
+        .oneshot(get("/api/notifications", &admin_cookie))
+        .await
+        .expect("after");
+    let after_json: serde_json::Value =
+        serde_json::from_str(&body_text(after_clear).await).expect("json");
+    assert_eq!(after_json["data"]["unread_count"].as_u64(), Some(0));
+    let entries = db.recent_audit(10).expect("audit");
+    assert!(entries
+        .iter()
+        .any(|e| e.action == "notifications_clear" && e.result == "SUCCESS"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
