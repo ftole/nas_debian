@@ -1,3 +1,46 @@
+const FRIENDLY_ERROR_RULES = [
+  {
+    test: /failed to fetch|networkerror|load failed|connection refused|no route to host|network is unreachable|err_network/i,
+    message: 'No se pudo conectar con el servidor o el equipo remoto. Verifica que esté encendido y en red.',
+  },
+  {
+    test: /timed?\s*out|etimedout/i,
+    message: 'La operación tardó demasiado en responder. Verifica que el equipo esté disponible.',
+  },
+  {
+    test: /name or service not known|could not resolve|eai_again/i,
+    message: 'No se encontró ese nombre de equipo en la red. Revisa la dirección ingresada.',
+  },
+  {
+    test: /nt_status_logon_failure|invalid credentials|bad user|usuario o contraseña|credenciales inv[aá]lidas/i,
+    message: 'Usuario o contraseña incorrectos. Revisa las credenciales e inténtalo de nuevo.',
+  },
+  {
+    test: /permission denied|nt_status_access_denied|eacces|eperm|token csrf|no autorizad|sesi[oó]n expirada/i,
+    message: 'No tienes permisos suficientes o tu sesión expiró. Recarga la página o inicia sesión de nuevo.',
+  },
+  {
+    test: /device or resource busy|target is busy|ebusy/i,
+    message: 'El disco o carpeta está en uso. Cierra los archivos abiertos e inténtalo de nuevo.',
+  },
+  {
+    test: /no space left on device|enospc|espacio insuficiente/i,
+    message: 'No queda espacio suficiente en el disco para completar la operación.',
+  },
+  {
+    test: /\b(502|503)\b|bad gateway|service unavailable/i,
+    message: 'El panel se está reiniciando o atendiendo otra tarea pesada. Espera unos segundos.',
+  },
+  {
+    test: /sqlite|database is locked/i,
+    message: 'El sistema está guardando otro cambio en este instante. Inténtalo de nuevo en un momento.',
+  },
+  {
+    test: /no such file or directory|enoent/i,
+    message: 'No se encontró el archivo o carpeta seleccionado.',
+  },
+];
+
 function cleanErrorMessage(raw) {
   if (raw === null || raw === undefined) return '';
   let str = String(raw).trim();
@@ -14,20 +57,32 @@ function cleanErrorMessage(raw) {
             continue;
           }
         }
-      } catch (e) {
+      } catch (_e) {
         // No es JSON válido
       }
     }
     break;
   }
 
-  // Eliminar referencias técnicas a páginas de manual
+  // Eliminar referencias técnicas a páginas de manual, rutas de binarios y códigos de salida
   if (str.includes('Refer to the mount.cifs')) {
     str = str.split(/Refer to the mount\.cifs/i)[0].trim();
   }
+  str = str
+    .replace(/^(operaci[oó]n denegada|error|fallo|aviso)\s*:\s*/i, '')
+    .replace(/\s*\((?:c[oó]digo|code|exit\s*status)\s*-?\d+\)/gi, '')
+    .replace(/\/usr\/(?:local\/)?s?bin\/[a-z0-9_.-]+/gi, 'herramienta del sistema')
+    .trim();
 
-  // Quitar prefijo de error interno si existe
-  str = str.replace(/^operación denegada:\s*/i, '');
+  for (const rule of FRIENDLY_ERROR_RULES) {
+    if (rule.test.test(str)) {
+      return rule.message;
+    }
+  }
+
+  if (/^HTTP\s+\d{3}$/i.test(str)) {
+    return 'No se pudo completar la solicitud. Inténtalo de nuevo en unos segundos.';
+  }
 
   return str;
 }
