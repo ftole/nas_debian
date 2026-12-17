@@ -89,7 +89,9 @@ async function uploadFiles(files) {
           xhr.send(formData);
         });
       } catch (err) {
-        showToast(`Error al subir "${file.name}": ${err.message}`, 'error');
+        showToast(`No se pudo subir «${file.name}»: ${cleanErrorMessage(err.message)}`, 'error', {
+          title: 'Archivos',
+        });
       }
     }
   } finally {
@@ -227,7 +229,9 @@ async function downloadFolderZip(relPath, force = false) {
     link.click();
     document.body.removeChild(link);
   } catch (err) {
-    showToast(`Error durante la compresión o descarga ZIP: ${err.message || err}`, 'error');
+    showToast(`No se pudo descargar «${folderName}»: ${cleanErrorMessage(err.message || err)}`, 'error', {
+      title: 'Archivos',
+    });
   } finally {
     _zipDownloadInProgress = false;
     if (btnZip) {
