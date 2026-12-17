@@ -50,7 +50,9 @@ async function manageServiceAction(service, action) {
       restart: 'reiniciado',
       reload: 'recargado',
     };
-    showToast(`Servicio [${service}] ${labels[action] || action} con éxito.`, 'success');
+    showToast(`Servicio ${service} ${labels[action] || action} correctamente.`, 'success', {
+      title: 'Servicios',
+    });
     loadServices();
     if (typeof pollNotifications === 'function') {
       pollNotifications();
@@ -70,7 +72,7 @@ async function runDiagnosticTest(type) {
   if (resultEl) {
     resultEl.innerHTML = `<span style="color:var(--text-muted);"><svg class="icon icon-sm spin"><use href="#icon-refresh"></use></svg> Ejecutando prueba ${escapeHtml(type)}...</span>`;
   }
-  showToast(`Ejecutando prueba ${type}...`, 'info');
+  showToast(`Ejecutando comprobación de ${type}...`, 'info', { title: 'Diagnóstico' });
 
   try {
     const res = await apiFetch('/api/diagnostics/run', {
@@ -83,12 +85,13 @@ async function runDiagnosticTest(type) {
       const color = isOk ? 'var(--accent-success)' : 'var(--accent-danger)';
       resultEl.innerHTML = `<span style="color:${color}; font-weight:600;">[${isOk ? 'OK' : 'FALLO'}] ${escapeHtml(res.message || 'Prueba completada')}</span>`;
     }
-    showToast(res.message || 'Prueba de diagnóstico completada.', 'success');
+    showToast(res.message || 'Comprobación completada correctamente.', 'success', { title: 'Diagnóstico' });
   } catch (e) {
+    const cleanMsg = cleanErrorMessage(e.message);
     if (resultEl) {
-      resultEl.innerHTML = `<span style="color:var(--accent-danger); font-weight:600;">[ERROR] ${escapeHtml(e.message)}</span>`;
+      resultEl.innerHTML = `<span style="color:var(--accent-danger); font-weight:600;">${escapeHtml(cleanMsg)}</span>`;
     }
-    showToast(`Error: ${e.message}`, 'error');
+    showToast(cleanMsg, 'error', { title: 'Diagnóstico' });
   }
 }
 
