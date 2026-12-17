@@ -44,6 +44,9 @@
 /api/logs
 /api/metrics
 /api/network
+/api/notifications
+/api/notifications/ack
+/api/notifications/clear
 /api/security/status
 /api/services
 /api/services/manage
