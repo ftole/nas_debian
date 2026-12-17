@@ -1,6 +1,6 @@
 const FRIENDLY_ERROR_RULES = [
   {
-    test: /failed to fetch|networkerror|load failed|connection refused|no route to host|network is unreachable|err_network/i,
+    test: /failed to fetch|networkerror|load failed|connection refused|no route to host|network is unreachable|host is down|err_network/i,
     message: 'No se pudo conectar con el servidor o el equipo remoto. Verifica que esté encendido y en red.',
   },
   {
@@ -12,12 +12,16 @@ const FRIENDLY_ERROR_RULES = [
     message: 'No se encontró ese nombre de equipo en la red. Revisa la dirección ingresada.',
   },
   {
-    test: /nt_status_logon_failure|invalid credentials|bad user|usuario o contraseña|credenciales inv[aá]lidas/i,
+    test: /nt_status_logon_failure|invalid credentials|bad user|usuario o contraseña|contraseña.*inv[aá]lida|credenciales inv[aá]lidas/i,
     message: 'Usuario o contraseña incorrectos. Revisa las credenciales e inténtalo de nuevo.',
   },
   {
     test: /permission denied|nt_status_access_denied|eacces|eperm|token csrf|no autorizad|sesi[oó]n expirada/i,
     message: 'No tienes permisos suficientes o tu sesión expiró. Recarga la página o inicia sesión de nuevo.',
+  },
+  {
+    test: /mount error|smbclient|tree connect|nt_status_bad_network_name/i,
+    message: 'No se pudo acceder a la carpeta compartida de red. Revisa el nombre, usuario y contraseña.',
   },
   {
     test: /device or resource busy|target is busy|ebusy/i,
@@ -28,8 +32,8 @@ const FRIENDLY_ERROR_RULES = [
     message: 'No queda espacio suficiente en el disco para completar la operación.',
   },
   {
-    test: /\b(502|503)\b|bad gateway|service unavailable/i,
-    message: 'El panel se está reiniciando o atendiendo otra tarea pesada. Espera unos segundos.',
+    test: /\b(500|502|503)\b|bad gateway|service unavailable|error en respuesta del servidor|unexpected token/i,
+    message: 'El panel se está reiniciando o devolvió una respuesta inesperada. Espera unos segundos e inténtalo de nuevo.',
   },
   {
     test: /sqlite|database is locked/i,
@@ -38,6 +42,18 @@ const FRIENDLY_ERROR_RULES = [
   {
     test: /no such file or directory|enoent/i,
     message: 'No se encontró el archivo o carpeta seleccionado.',
+  },
+  {
+    test: /el comando .* fall[oó]|systemctl|systemd/i,
+    message: 'No se pudo completar la acción sobre el servicio. Revisa su estado o consulta las bitácoras.',
+  },
+  {
+    test: /btrfs|lvm|pvcreate|vgcreate|lvcreate|parted|wipefs|mkfs/i,
+    message: 'No se pudo aplicar el cambio en el disco. Verifica que no esté montado o dañado.',
+  },
+  {
+    test: /smartctl/i,
+    message: 'No se pudo consultar el estado de salud de este disco.',
   },
 ];
 
