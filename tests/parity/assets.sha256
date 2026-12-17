@@ -1,9 +1,9 @@
-2bc5a5b8bc6f05b682a9e1439c1ba7ffb25f9169e49286d515ecab1d5ad9342e     62131  crates/nas-web/assets/app.css
+2e339ba40f452df3b2bf855f4f9a63a1fd150bef89bfbc17944c20020b6ff23c     62183  crates/nas-web/assets/app.css
 136416b7df694bbaf693629bb8b00026610e7202c38879994938ba3c67623cf2      3291  crates/nas-web/assets/login.css
 20234ad567db1e1c58d6b67811df897d17566d985486502e3383c672dfcef340       571  crates/nas-web/assets/favicon.svg
 67e2f7eb79291c8d4a75ae193f5dbc962eb05e4d222645a169752409e59410eb      2126  crates/nas-web/assets/favicon.ico
 008202fda217a64629a9b346267ba3b8ec27ff3b713c211461d71a6ee486d991     77295  crates/nas-web/assets/logo-iintec.svg
-3099c049e2f34b27da0fde4e6b68f5b515078d16d13fb805c32350513216c1c8     26710  crates/nas-web/assets/js/app.js
+824fab06546e05eafa04866f24a2dc0216014c96f0e8925052683fa6bc8d746f     26528  crates/nas-web/assets/js/app.js
 68973db84e4a1f391b1cc7219110b27ddc21b2ded323db7c21cd831e0acbc5f5      2072  crates/nas-web/assets/js/lib/api.js
 bc061ae206e9cf6266a848581bc1d67f715f81097e554a87d06debceb5fc732b      8804  crates/nas-web/assets/js/lib/modal.js
 f3b62df86651af62cd59e4fb05f36955830241a639c78035a6861890d5574ccf      3940  crates/nas-web/assets/js/lib/utils.js
