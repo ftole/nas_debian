@@ -473,9 +473,22 @@ fn ensure_unit_mounted(runner: &Runner, root_path: &str) -> NasResult<()> {
     Ok(())
 }
 
-fn write_temp_file_mode(tmp: &Path, content: &[u8], mode: u32) -> NasResult<()> {
-    let _ = std::fs::remove_file(tmp);
+fn temp_entropy_hex() -> String {
+    use std::io::Read;
+    let mut buf = [0u8; 8];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        if f.read_exact(&mut buf).is_ok() {
+            return buf.iter().map(|b| format!("{b:02x}")).collect();
+        }
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{:08x}{:08x}", std::process::id(), nanos as u64)
+}
 
+fn write_temp_file_mode(tmp: &Path, content: &[u8], mode: u32) -> NasResult<()> {
     #[cfg(unix)]
     {
         use std::io::Write;
@@ -486,7 +499,7 @@ fn write_temp_file_mode(tmp: &Path, content: &[u8], mode: u32) -> NasResult<()> 
             .mode(mode)
             .open(tmp)
             .map_err(|e| NasError::Denied(e.to_string()))?;
-        if let Err(e) = file.write_all(content) {
+        if let Err(e) = file.write_all(content).and_then(|()| file.sync_all()) {
             let _ = std::fs::remove_file(tmp);
             return Err(NasError::Denied(e.to_string()));
         }
@@ -511,7 +524,8 @@ fn write_atomic_mode(path: &Path, content: &[u8], mode: u32) -> NasResult<()> {
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(|| NasError::Invalid("nombre de archivo destino inválido".into()))?;
-    let tmp = parent.join(format!(".{name}.tmp.{}", std::process::id()));
+    let rand_hex = temp_entropy_hex();
+    let tmp = parent.join(format!(".{name}.tmp.{}_{}", std::process::id(), rand_hex));
 
     write_temp_file_mode(&tmp, content, mode)?;
 
