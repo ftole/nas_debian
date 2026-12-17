@@ -52,6 +52,9 @@ async function manageServiceAction(service, action) {
     };
     showToast(`Servicio [${service}] ${labels[action] || action} con éxito.`, 'success');
     loadServices();
+    if (typeof pollNotifications === 'function') {
+      pollNotifications();
+    }
   } catch (e) {
     // Ya mostrado por apiFetch
   }
