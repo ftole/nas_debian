@@ -174,7 +174,8 @@
             <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
               <button type="button" id="btn-notif-browser" class="btn btn-secondary btn-xs" onclick="requestBrowserNotifications()" style="font-size:10px; padding:2px 6px;">Activar Push</button>
               <button type="button" id="btn-notif-sound" class="btn btn-secondary btn-xs" onclick="toggleNotificationSound()" style="font-size:10px; padding:2px 6px;">Sonido</button>
-              <button type="button" class="btn btn-secondary btn-xs" onclick="clearNotifications()" style="font-size:10px; padding:2px 6px;">Marcar leídas</button>
+              <button type="button" class="btn btn-secondary btn-xs" onclick="clearNotifications(false)" style="font-size:10px; padding:2px 6px;" title="Marcar todas como leídas">Marcar leídas</button>
+              <button type="button" id="btn-notif-dismiss-all" class="btn btn-secondary btn-xs" onclick="clearNotifications(true)" style="font-size:10px; padding:2px 6px;" title="Eliminar notificaciones actuales de la lista">Limpiar</button>
             </div>
           </div>
           <div id="notifications-list" style="font-size:12px; color:var(--text-muted); display:flex; flex-direction:column; gap:6px;">
