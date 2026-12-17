@@ -8,6 +8,7 @@ pub mod diagnostics;
 pub mod domain;
 pub mod files;
 pub mod logs;
+pub mod notifications;
 pub mod pages;
 pub mod preview;
 pub mod services;
