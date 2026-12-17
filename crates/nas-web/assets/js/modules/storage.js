@@ -387,7 +387,7 @@ async function loadStorage() {
         <td><code>${escapeHtml(d.mount || 'Sin montar')}</code></td>
         <td>${fsInfo}</td>
         <td style="text-align:right;">
-          ${!d.protected ? `<button type="button" class="btn btn-secondary btn-sm" onclick="openStorageManage('${escapeHtml(devPath)}')"><svg class="icon icon-sm"><use href="#icon-wrench"></use></svg> Gestionar</button>` : '<span class="text-muted" style="font-size:11px;">Protegido por SO</span>'}
+          ${!d.protected ? `<button type="button" class="btn btn-secondary btn-sm" data-device="${escapeHtml(devPath)}" onclick="openStorageManage(this.dataset.device)"><svg class="icon icon-sm"><use href="#icon-wrench"></use></svg> Gestionar</button>` : '<span class="text-muted" style="font-size:11px;">Protegido por SO</span>'}
         </td>
       </tr>
     `;}).join('');
