@@ -66,6 +66,7 @@ pub async fn service_manage(
     match outcome {
         Ok(()) => {
             crate::legacy::invalidate_service_rows_cache();
+            super::notifications::invalidate_notifications_cache(&state);
             audit_ip(
                 &state,
                 &headers,
