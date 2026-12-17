@@ -94,6 +94,16 @@ pub async fn system_reboot(
     if std::env::var("NAS_TEST_NO_REBOOT").as_deref() == Ok("1")
         || std::env::var("CARGO_MANIFEST_DIR").is_ok()
     {
+        audit_ip(
+            &state,
+            &headers,
+            &user,
+            "system_reboot",
+            "host",
+            "SUCCESS",
+            "simulado",
+        )
+        .await;
         return axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
             "Reinicio programado",
         ))
@@ -119,12 +129,48 @@ pub async fn system_reboot(
         })
         .await
     {
-        Ok(Ok(_)) => axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
-            "Reinicio programado",
-        ))
-        .into_response(),
-        Ok(Err(error)) => server_error(&error),
-        Err(_) => server_error("reinicio interrumpido"),
+        Ok(Ok(_)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &user,
+                "system_reboot",
+                "host",
+                "SUCCESS",
+                "",
+            )
+            .await;
+            axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
+                "Reinicio programado",
+            ))
+            .into_response()
+        }
+        Ok(Err(error)) => {
+            audit_ip(
+                &state,
+                &headers,
+                &user,
+                "system_reboot",
+                "host",
+                "FAILED",
+                &error,
+            )
+            .await;
+            server_error(&error)
+        }
+        Err(_) => {
+            audit_ip(
+                &state,
+                &headers,
+                &user,
+                "system_reboot",
+                "host",
+                "FAILED",
+                "reinicio interrumpido",
+            )
+            .await;
+            server_error("reinicio interrumpido")
+        }
     }
 }
 
