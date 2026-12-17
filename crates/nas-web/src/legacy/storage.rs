@@ -576,8 +576,10 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let root =
-            std::env::temp_dir().join(format!("nas-stg-test-{}-{nanos}", std::process::id()));
+        let guard = crate::TestDirGuard(
+            std::env::temp_dir().join(format!("nas-stg-test-{}-{nanos}", std::process::id())),
+        );
+        let root = guard.0.clone();
         let d1 = root.join("hist");
         let d2 = root.join("perm");
         fs::create_dir_all(&d1).unwrap();
@@ -634,8 +636,10 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let root =
-            std::env::temp_dir().join(format!("nas-stg-cold-{}-{nanos}", std::process::id()));
+        let guard = crate::TestDirGuard(
+            std::env::temp_dir().join(format!("nas-stg-cold-{}-{nanos}", std::process::id())),
+        );
+        let root = guard.0.clone();
         let task_dir = root.join("cold_task");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(task_dir.join("data.bin"), vec![1u8; 4096]).unwrap();
