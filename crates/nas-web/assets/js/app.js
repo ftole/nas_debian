@@ -489,6 +489,7 @@ window.markAllAsRead = clearNotifications;
 window.dismissBanner = dismissBanner;
 window.openNotificationItem = openNotificationItem;
 window.toggleNotificationSound = toggleNotificationSound;
+window.testNotificationAlert = testNotificationAlert;
 window.requestBrowserNotifications = requestBrowserNotifications;
 window.logout = logoutSession;
 window.logoutSession = logoutSession;
