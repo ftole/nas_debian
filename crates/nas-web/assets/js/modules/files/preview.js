@@ -1,6 +1,21 @@
 // ==============================================================================
 // Previsualizador de Archivos (Previewer 100% Offline con Editor Integrado)
 // ==============================================================================
+function showPreviewFallback(fileName, detailsText, metaText) {
+  const loading = document.getElementById('preview-loading');
+  const binaryContainer = document.getElementById('preview-binary-container');
+  const metaEl = document.getElementById('preview-file-meta');
+  if (loading) loading.style.display = 'none';
+  if (binaryContainer) {
+    binaryContainer.style.display = 'block';
+    const bName = document.getElementById('preview-binary-name');
+    const bDet = document.getElementById('preview-binary-details');
+    if (bName) bName.textContent = fileName;
+    if (bDet) bDet.textContent = detailsText;
+  }
+  if (metaEl && metaText) metaEl.textContent = metaText;
+}
+
 async function previewFile(relPath, fileName) {
   fileName = fileName || (relPath ? relPath.split('/').pop() : 'archivo');
   if (AppState.files.currentPreviewFile?.relPath === relPath && document.getElementById('modal-file-preview')?.classList.contains('active')) {
@@ -115,14 +130,7 @@ async function previewFile(relPath, fileName) {
         if (metaEl) metaEl.textContent = `${sizeFormatted ? sizeFormatted + ' • ' : ''}Imagen ${ext.toUpperCase()} • ${imgEl.naturalWidth}x${imgEl.naturalHeight} px`;
       };
       imgEl.onerror = () => {
-        if (loading) loading.style.display = 'none';
-        if (binaryContainer) {
-          binaryContainer.style.display = 'block';
-          const bName = document.getElementById('preview-binary-name');
-          const bDet = document.getElementById('preview-binary-details');
-          if (bName) bName.textContent = fileName;
-          if (bDet) bDet.textContent = 'Error al cargar imagen para previsualización.';
-        }
+        showPreviewFallback(fileName, 'Error al cargar imagen para previsualización.');
       };
 
       if (ext === 'svg') {
@@ -199,8 +207,8 @@ async function previewFile(relPath, fileName) {
     return;
   }
 
-  // 4. Hojas de Cálculo (Excel: .xlsx, .xls, .ods, .csv, .tsv) — Opción 3 SheetJS Local
-  if (['xlsx', 'xls', 'ods', 'csv', 'tsv'].includes(ext)) {
+  // 4. Hojas de Cálculo (Excel: .xlsx, .xls, .xlsm, .xlsb, .ods, .csv, .tsv) — Opción 3 SheetJS Local
+  if (['xlsx', 'xls', 'xlsm', 'xlsb', 'ods', 'csv', 'tsv'].includes(ext)) {
     try {
       if (typeof XLSX === 'undefined') {
         if (loadingText) loadingText.textContent = 'Cargando motor local de hojas de cálculo...';
@@ -236,21 +244,17 @@ async function previewFile(relPath, fileName) {
       return;
     } catch (err) {
       console.error('Error al procesar hoja de cálculo:', err);
-      if (loading) loading.style.display = 'none';
-      if (binaryContainer) {
-        binaryContainer.style.display = 'block';
-        const bName = document.getElementById('preview-binary-name');
-        const bDet = document.getElementById('preview-binary-details');
-        if (bName) bName.textContent = fileName;
-        if (bDet) bDet.textContent = `No se pudo previsualizar la hoja de cálculo: ${err.message || 'error de procesamiento'}`;
-      }
-      if (metaEl) metaEl.textContent = `${sizeFormatted ? sizeFormatted + ' • ' : ''}Hoja de cálculo`;
+      showPreviewFallback(
+        fileName,
+        `No se pudo previsualizar la hoja de cálculo: ${err.message || 'error de procesamiento'}`,
+        `${sizeFormatted ? sizeFormatted + ' • ' : ''}Hoja de cálculo`
+      );
       return;
     }
   }
 
-  // 5. Documentos Word (.docx) — Opción 3 docx-preview Local
-  if (ext === 'docx') {
+  // 5. Documentos Word OOXML (.docx, .docm, .dotx) — docx-preview Local
+  if (['docx', 'docm', 'dotx'].includes(ext)) {
     try {
       if (typeof JSZip === 'undefined') {
         if (loadingText) loadingText.textContent = 'Cargando motor de descompresión...';
@@ -273,17 +277,20 @@ async function previewFile(relPath, fileName) {
       }
       const docxContentEl = document.getElementById('preview-docx-content');
       if (docxContentEl) {
-        // Renderizamos en un nodo desconectado, saneamos y montamos en un iframe sandbox sin scripts.
+        // Renderizamos en nodo desconectado, saneamos y montamos en un iframe sandbox sin scripts.
         const offDom = document.createElement('div');
         const styleHost = document.createElement('div');
         await docx.renderAsync(arrayBuffer, offDom, styleHost, {
           className: 'docx-document-rendered',
-          inWrapper: false,
+          inWrapper: true,
           ignoreWidth: false,
           ignoreHeight: false,
+          ignoreLastRenderedPageBreak: true,
           breakPages: true,
           renderHeaders: true,
           renderFooters: true,
+          renderFootnotes: true,
+          renderEndnotes: true,
           useBase64URL: true,
         });
         offDom.querySelectorAll('script, iframe, object, embed, form, base, meta').forEach(n => n.remove());
@@ -296,18 +303,34 @@ async function previewFile(relPath, fileName) {
             }
           }
         });
+        const hasVisibleContent =
+          (offDom.textContent || '').trim().length > 0 ||
+          offDom.querySelectorAll('img, table, svg, canvas').length > 0;
+        if (!hasVisibleContent) {
+          throw new Error('El documento no contiene contenido renderizable (puede estar cifrado o dañado).');
+        }
         const stylesHtml = Array.from(styleHost.querySelectorAll('style'))
           .map(s => `<style>${(s.textContent || '').replace(/<\/style/gi, '')}</style>`)
           .join('\n');
-        const safeSrcDoc = `<!DOCTYPE html><html><head><meta charset="utf-8">${stylesHtml}<style>body{margin:16px;font-family:system-ui,sans-serif;background:#fff;color:#111;}</style></head><body>${offDom.innerHTML}</body></html>`;
+        const overrideCss = `<style>
+          html, body { margin: 0; padding: 0; background: #3b4252; color: #111; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+          .docx-document-rendered-wrapper { background: #3b4252 !important; padding: 20px 12px !important; display: flex !important; flex-direction: column !important; align-items: center !important; min-height: 100vh; box-sizing: border-box; }
+          section.docx-document-rendered { background: #fff !important; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35) !important; margin: 0 auto 20px auto !important; max-width: 100% !important; height: auto !important; overflow-x: auto !important; }
+          section.docx-document-rendered img { max-width: 100%; height: auto; }
+          section.docx-document-rendered table { max-width: 100%; }
+        </style>`;
+        const safeSrcDoc = `<!DOCTYPE html><html><head><meta charset="utf-8">${stylesHtml}${overrideCss}</head><body>${offDom.innerHTML}</body></html>`;
         docxContentEl.textContent = '';
         const iframe = document.createElement('iframe');
         iframe.setAttribute('sandbox', '');
         iframe.setAttribute('referrerpolicy', 'no-referrer');
         iframe.style.width = '100%';
+        iframe.style.height = '100%';
         iframe.style.minHeight = '70vh';
+        iframe.style.flex = '1';
+        iframe.style.display = 'block';
         iframe.style.border = '0';
-        iframe.style.background = '#fff';
+        iframe.style.background = '#3b4252';
         iframe.srcdoc = safeSrcDoc;
         docxContentEl.appendChild(iframe);
       }
@@ -315,26 +338,22 @@ async function previewFile(relPath, fileName) {
       if (loading) loading.style.display = 'none';
       if (docxContainer) docxContainer.style.display = 'flex';
       if (metaEl) {
-        metaEl.textContent = `${sizeFormatted ? sizeFormatted + ' • ' : ''}Documento Word (.DOCX) • Renderizado local seguro`;
+        metaEl.textContent = `${sizeFormatted ? sizeFormatted + ' • ' : ''}Documento Word (.${ext.toUpperCase()}) • Renderizado local seguro`;
       }
       return;
     } catch (err) {
       console.error('Error al renderizar documento Word:', err);
-      if (loading) loading.style.display = 'none';
-      if (binaryContainer) {
-        binaryContainer.style.display = 'block';
-        const bName = document.getElementById('preview-binary-name');
-        const bDet = document.getElementById('preview-binary-details');
-        if (bName) bName.textContent = fileName;
-        if (bDet) bDet.textContent = `No se pudo previsualizar el documento Word: ${err.message || 'error de renderizado'}`;
-      }
-      if (metaEl) metaEl.textContent = `${sizeFormatted ? sizeFormatted + ' • ' : ''}Documento Word`;
+      showPreviewFallback(
+        fileName,
+        `No se pudo previsualizar el documento Word: ${err.message || 'error de renderizado'}`,
+        `${sizeFormatted ? sizeFormatted + ' • ' : ''}Documento Word`
+      );
       return;
     }
   }
 
-  // 6. Presentaciones PowerPoint (.pptx) — Opción 3 Inspector de Diapositivas Local
-  if (ext === 'pptx') {
+  // 6. Presentaciones PowerPoint (.pptx, .pptm, .potx) — Inspector de Diapositivas Local
+  if (['pptx', 'pptm', 'potx'].includes(ext)) {
     try {
       if (typeof JSZip === 'undefined') {
         if (loadingText) loadingText.textContent = 'Cargando motor de descompresión...';
@@ -404,37 +423,28 @@ async function previewFile(relPath, fileName) {
       if (loading) loading.style.display = 'none';
       if (pptxContainer) pptxContainer.style.display = 'flex';
       if (metaEl) {
-        metaEl.textContent = `${sizeFormatted ? sizeFormatted + ' • ' : ''}Presentación PowerPoint (.PPTX) • ${parsedSlides.length} diapositiva(s)`;
+        metaEl.textContent = `${sizeFormatted ? sizeFormatted + ' • ' : ''}Presentación PowerPoint (.${ext.toUpperCase()}) • ${parsedSlides.length} diapositiva(s)`;
       }
       return;
     } catch (err) {
       console.error('Error al extraer diapositivas PowerPoint:', err);
-      if (loading) loading.style.display = 'none';
-      if (binaryContainer) {
-        binaryContainer.style.display = 'block';
-        const bName = document.getElementById('preview-binary-name');
-        const bDet = document.getElementById('preview-binary-details');
-        if (bName) bName.textContent = fileName;
-        if (bDet) bDet.textContent = `No se pudieron extraer diapositivas: ${err.message || 'formato no legible'}`;
-      }
-      if (metaEl) metaEl.textContent = `${sizeFormatted ? sizeFormatted + ' • ' : ''}Presentación PowerPoint`;
+      showPreviewFallback(
+        fileName,
+        `No se pudieron extraer diapositivas: ${err.message || 'formato no legible'}`,
+        `${sizeFormatted ? sizeFormatted + ' • ' : ''}Presentación PowerPoint`
+      );
       return;
     }
   }
 
-  // 7. Formatos heredados binarios de Office (.doc, .ppt)
-  if (['doc', 'ppt'].includes(ext)) {
-    if (loading) loading.style.display = 'none';
-    if (binaryContainer) {
-      binaryContainer.style.display = 'block';
-      const bName = document.getElementById('preview-binary-name');
-      const bDet = document.getElementById('preview-binary-details');
-      if (bName) bName.textContent = fileName;
-      if (bDet) {
-        bDet.textContent = `Formato binario heredado de Microsoft Office (${ext.toUpperCase()}). Para previsualización interactiva en el navegador, guarde el archivo en formato moderno (.${ext}x) o descárguelo directamente.`;
-      }
-    }
-    if (metaEl) metaEl.textContent = `${sizeFormatted ? sizeFormatted + ' • ' : ''}Documento ${ext.toUpperCase()} (Heredado)`;
+  // 7. Formatos heredados o externos de Ofimática (.doc, .dot, .rtf, .odt, .ppt, .odp)
+  if (['doc', 'dot', 'rtf', 'odt', 'ppt', 'odp'].includes(ext)) {
+    const targetExt = ['ppt', 'odp'].includes(ext) ? 'pptx' : 'docx';
+    showPreviewFallback(
+      fileName,
+      `Formato heredado o externo de ofimática (${ext.toUpperCase()}). Para previsualizarlo directamente en el navegador, guárdalo en formato moderno (.${targetExt}) o descárgalo.`,
+      `${sizeFormatted ? sizeFormatted + ' • ' : ''}Documento ${ext.toUpperCase()} (Solo descarga)`
+    );
     return;
   }
 
