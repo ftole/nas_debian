@@ -46,6 +46,9 @@ async function executeRunBackupConfirm() {
     showToast(`Respaldo de [${taskId}] iniciado en segundo plano.`, 'info');
     closeModal('modal-run-backup-confirm');
     setTimeout(loadBackups, 1200);
+    if (typeof pollNotifications === 'function') {
+      setTimeout(pollNotifications, 1500);
+    }
   } catch (e) {
     // Ya mostrado por apiFetch
   } finally {
@@ -104,6 +107,9 @@ async function executeStopBackupConfirm() {
     }
     loadBackups();
     setTimeout(loadBackups, 1200);
+    if (typeof pollNotifications === 'function') {
+      setTimeout(pollNotifications, 1500);
+    }
   } catch (e) {
     // Ya mostrado por apiFetch
   } finally {
