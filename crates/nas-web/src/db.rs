@@ -140,7 +140,14 @@ impl Db {
                  hits INTEGER NOT NULL,
                  PRIMARY KEY (key, window_start)
              );
-             CREATE INDEX IF NOT EXISTS idx_api_rate_limits_window ON api_rate_limits(window_start);",
+             CREATE INDEX IF NOT EXISTS idx_api_rate_limits_window ON api_rate_limits(window_start);
+             CREATE TABLE IF NOT EXISTS notification_acks (
+                 username TEXT NOT NULL,
+                 notif_id TEXT NOT NULL,
+                 fingerprint TEXT NOT NULL,
+                 ack_at INTEGER NOT NULL,
+                 PRIMARY KEY (username, notif_id)
+             );",
         )
         .map_err(db_error)?;
 
@@ -422,6 +429,83 @@ impl Db {
         )
         .map_err(db_error)
     }
+
+    /// Marca una notificación como leída/descartada para el usuario indicando su huella.
+    pub fn ack_notification(
+        &self,
+        username: &str,
+        notif_id: &str,
+        fingerprint: &str,
+        ack_at: i64,
+    ) -> NasResult<()> {
+        let conn = self.lock_conn()?;
+        conn.execute(
+            "INSERT INTO notification_acks (username, notif_id, fingerprint, ack_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(username, notif_id) DO UPDATE SET
+                 fingerprint = excluded.fingerprint,
+                 ack_at = excluded.ack_at",
+            params![username, notif_id, fingerprint, ack_at],
+        )
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    /// Marca en lote múltiples notificaciones como leídas/descartadas para el usuario.
+    pub fn ack_notifications_batch(
+        &self,
+        username: &str,
+        items: &[(String, String)],
+        ack_at: i64,
+    ) -> NasResult<usize> {
+        let mut conn = self.lock_conn()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        let mut count = 0usize;
+        {
+            let mut stmt = tx
+                .prepare(
+                    "INSERT INTO notification_acks (username, notif_id, fingerprint, ack_at)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(username, notif_id) DO UPDATE SET
+                         fingerprint = excluded.fingerprint,
+                         ack_at = excluded.ack_at",
+                )
+                .map_err(db_error)?;
+            for (notif_id, fingerprint) in items {
+                if notif_id.trim().is_empty() || fingerprint.trim().is_empty() {
+                    continue;
+                }
+                stmt.execute(params![username, notif_id, fingerprint, ack_at])
+                    .map_err(db_error)?;
+                count += 1;
+            }
+        }
+        tx.commit().map_err(db_error)?;
+        Ok(count)
+    }
+
+    /// Devuelve el mapa `notif_id -> fingerprint` reconocido por el usuario.
+    pub fn list_notification_acks(
+        &self,
+        username: &str,
+    ) -> NasResult<std::collections::HashMap<String, String>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT notif_id, fingerprint FROM notification_acks WHERE username = ?1")
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map(params![username], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(db_error)?;
+
+        let mut map = std::collections::HashMap::new();
+        for row in rows {
+            let (id, fp) = row.map_err(db_error)?;
+            map.insert(id, fp);
+        }
+        Ok(map)
+    }
 }
 
 fn now_ts() -> i64 {
@@ -535,5 +619,37 @@ mod tests {
             .query_row("PRAGMA wal_autocheckpoint", [], |r| r.get(0))
             .expect("wal_autocheckpoint");
         assert_eq!(autocheckpoint, 200);
+    }
+
+    #[test]
+    fn gestiona_acks_de_notificaciones_por_fingerprint() {
+        let db = Db::in_memory().expect("db");
+        db.ack_notification("admin", "backup:failed:t1", "fp_v1", 1000)
+            .expect("ack");
+        let acks = db.list_notification_acks("admin").expect("list");
+        assert_eq!(
+            acks.get("backup:failed:t1").map(String::as_str),
+            Some("fp_v1")
+        );
+
+        db.ack_notifications_batch(
+            "admin",
+            &[
+                ("backup:failed:t1".to_string(), "fp_v2".to_string()),
+                ("storage:fstab".to_string(), "fp_f1".to_string()),
+            ],
+            1005,
+        )
+        .expect("batch");
+        let acks2 = db.list_notification_acks("admin").expect("list2");
+        assert_eq!(
+            acks2.get("backup:failed:t1").map(String::as_str),
+            Some("fp_v2")
+        );
+        assert_eq!(
+            acks2.get("storage:fstab").map(String::as_str),
+            Some("fp_f1")
+        );
+        assert!(db.list_notification_acks("otro").expect("otro").is_empty());
     }
 }
