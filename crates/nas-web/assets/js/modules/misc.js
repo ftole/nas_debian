@@ -127,7 +127,7 @@ function renderNetworking(d) {
   const pathEl = document.getElementById('net-info-path');
   if (pathEl) {
     pathEl.innerHTML = `<code>\\\\${escapeHtml(netbios)}</code> o <code>\\\\${escapeHtml(primaryIp)}</code>
-      <button type="button" class="btn btn-secondary btn-sm" title="Copiar ruta UNC" style="margin-left:6px;" onclick="copyNetUnc('${escapeHtml(netbios)}')">
+      <button type="button" class="btn btn-secondary btn-sm" title="Copiar ruta UNC" style="margin-left:6px;" data-netbios="${escapeHtml(netbios)}" onclick="copyNetUnc(this.dataset.netbios)">
         <svg class="icon icon-sm"><use href="#icon-copy"></use></svg>
       </button>`;
   }
