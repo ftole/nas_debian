@@ -31,8 +31,11 @@ jobs:
               --include="*.py" \
               --include="*.sh" \
               --include="*.rs" \
+              --include="*.bats" \
+              --include="*.conf" \
+              --include="*.yml" \
               "StrictHostKeyChecking=no" \
-              src install.sh scripts crates packaging \
+              src install.sh scripts crates packaging tests \
               || grep -FIn "StrictHostKeyChecking=no" \
                   packaging/nas-accounts packaging/nas-backup-manage packaging/nas-samba-apply packaging/nas-share-acl packaging/nas-share-dir packaging/nas-storage-apply packaging/nas-terminal; then
             echo "ERROR: se detectó StrictHostKeyChecking=no en código ejecutable."
