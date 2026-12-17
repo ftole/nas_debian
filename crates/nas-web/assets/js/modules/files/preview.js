@@ -476,8 +476,9 @@ async function previewFile(relPath, fileName) {
       metaEl.textContent = `${d.size_formatted || sizeFormatted || '0 B'} • ${lines} línea(s) • ${d.extension ? d.extension.toUpperCase() : 'TEXTO'}`;
     }
 
+    const isProtected = typeof isProtectedFilePath === 'function' && isProtectedFilePath(relPath);
     if (copyBtn) copyBtn.style.display = 'inline-flex';
-    if (editBtn) editBtn.style.display = 'inline-flex';
+    if (editBtn) editBtn.style.display = isProtected ? 'none' : 'inline-flex';
     if (loading) loading.style.display = 'none';
     if (codeContainer) codeContainer.style.display = 'flex';
 
