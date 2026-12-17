@@ -58,6 +58,7 @@ pub async fn backup_run_id(
         .run_heavy_blocking(move || nas_engine::backup_control::run(&Runner::new(), &task))
         .await
         .unwrap_or_else(|_| Err("ejecución interrumpida".to_string()));
+    crate::routes::notifications::invalidate_notifications_cache(&state);
 
     match outcome {
         Ok(message) => {
@@ -112,6 +113,7 @@ pub async fn backup_stop_id(
         .run_system_blocking(move || nas_engine::backup_control::stop(&Runner::new(), &task))
         .await
         .unwrap_or_else(|_| Err("detención interrumpida".to_string()));
+    crate::routes::notifications::invalidate_notifications_cache(&state);
 
     match outcome {
         Ok(message) => {
