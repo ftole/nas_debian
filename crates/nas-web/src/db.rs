@@ -166,6 +166,22 @@ impl Db {
                 [],
             );
         }
+
+        // Migración idempotente: columna dismissed en notification_acks
+        let has_notif_dismissed: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('notification_acks') WHERE name = 'dismissed'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .map(|count| count > 0)
+            .unwrap_or(false);
+        if !has_notif_dismissed {
+            let _ = conn.execute(
+                "ALTER TABLE notification_acks ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0",
+                [],
+            );
+        }
         Ok(())
     }
 
@@ -430,7 +446,35 @@ impl Db {
         .map_err(db_error)
     }
 
-    /// Marca una notificación como leída/descartada para el usuario indicando su huella.
+    /// Persiste estado de lectura o descarte para una notificación y su huella.
+    pub fn set_notification_state(
+        &self,
+        username: &str,
+        notif_id: &str,
+        fingerprint: &str,
+        dismissed: bool,
+        ack_at: i64,
+    ) -> NasResult<()> {
+        let conn = self.lock_conn()?;
+        let dis_i64: i64 = if dismissed { 1 } else { 0 };
+        conn.execute(
+            "INSERT INTO notification_acks (username, notif_id, fingerprint, ack_at, dismissed)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(username, notif_id) DO UPDATE SET
+                 fingerprint = excluded.fingerprint,
+                 ack_at = excluded.ack_at,
+                 dismissed = CASE
+                     WHEN notification_acks.fingerprint = excluded.fingerprint
+                     THEN MAX(notification_acks.dismissed, excluded.dismissed)
+                     ELSE excluded.dismissed
+                 END",
+            params![username, notif_id, fingerprint, ack_at, dis_i64],
+        )
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    /// Marca una notificación como leída para el usuario indicando su huella.
     pub fn ack_notification(
         &self,
         username: &str,
@@ -438,44 +482,52 @@ impl Db {
         fingerprint: &str,
         ack_at: i64,
     ) -> NasResult<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
-            "INSERT INTO notification_acks (username, notif_id, fingerprint, ack_at)
-             VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(username, notif_id) DO UPDATE SET
-                 fingerprint = excluded.fingerprint,
-                 ack_at = excluded.ack_at",
-            params![username, notif_id, fingerprint, ack_at],
-        )
-        .map_err(db_error)?;
-        Ok(())
+        self.set_notification_state(username, notif_id, fingerprint, false, ack_at)
     }
 
-    /// Marca en lote múltiples notificaciones como leídas/descartadas para el usuario.
-    pub fn ack_notifications_batch(
+    /// Elimina/descarta una notificación de la lista visible del usuario para la huella actual.
+    pub fn dismiss_notification(
+        &self,
+        username: &str,
+        notif_id: &str,
+        fingerprint: &str,
+        ack_at: i64,
+    ) -> NasResult<()> {
+        self.set_notification_state(username, notif_id, fingerprint, true, ack_at)
+    }
+
+    /// Marca o descarta en lote múltiples notificaciones para el usuario.
+    pub fn set_notifications_batch(
         &self,
         username: &str,
         items: &[(String, String)],
+        dismissed: bool,
         ack_at: i64,
     ) -> NasResult<usize> {
         let mut conn = self.lock_conn()?;
         let tx = conn.transaction().map_err(db_error)?;
+        let dis_i64: i64 = if dismissed { 1 } else { 0 };
         let mut count = 0usize;
         {
             let mut stmt = tx
                 .prepare(
-                    "INSERT INTO notification_acks (username, notif_id, fingerprint, ack_at)
-                     VALUES (?1, ?2, ?3, ?4)
+                    "INSERT INTO notification_acks (username, notif_id, fingerprint, ack_at, dismissed)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
                      ON CONFLICT(username, notif_id) DO UPDATE SET
                          fingerprint = excluded.fingerprint,
-                         ack_at = excluded.ack_at",
+                         ack_at = excluded.ack_at,
+                         dismissed = CASE
+                             WHEN notification_acks.fingerprint = excluded.fingerprint
+                             THEN MAX(notification_acks.dismissed, excluded.dismissed)
+                             ELSE excluded.dismissed
+                         END",
                 )
                 .map_err(db_error)?;
             for (notif_id, fingerprint) in items {
                 if notif_id.trim().is_empty() || fingerprint.trim().is_empty() {
                     continue;
                 }
-                stmt.execute(params![username, notif_id, fingerprint, ack_at])
+                stmt.execute(params![username, notif_id, fingerprint, ack_at, dis_i64])
                     .map_err(db_error)?;
                 count += 1;
             }
@@ -484,27 +536,90 @@ impl Db {
         Ok(count)
     }
 
-    /// Devuelve el mapa `notif_id -> fingerprint` reconocido por el usuario.
-    pub fn list_notification_acks(
+    /// Marca en lote múltiples notificaciones como leídas para el usuario.
+    pub fn ack_notifications_batch(
         &self,
         username: &str,
-    ) -> NasResult<std::collections::HashMap<String, String>> {
+        items: &[(String, String)],
+        ack_at: i64,
+    ) -> NasResult<usize> {
+        self.set_notifications_batch(username, items, false, ack_at)
+    }
+
+    /// Devuelve el mapa `notif_id -> (fingerprint, dismissed)` persistido para el usuario.
+    pub fn list_notification_states(
+        &self,
+        username: &str,
+    ) -> NasResult<std::collections::HashMap<String, (String, bool)>> {
         let conn = self.lock_conn()?;
         let mut stmt = conn
-            .prepare("SELECT notif_id, fingerprint FROM notification_acks WHERE username = ?1")
+            .prepare(
+                "SELECT notif_id, fingerprint, COALESCE(dismissed, 0) FROM notification_acks WHERE username = ?1",
+            )
             .map_err(db_error)?;
         let rows = stmt
             .query_map(params![username], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                let dis: i64 = row.get(2)?;
+                Ok((
+                    row.get::<_, String>(0)?,
+                    (row.get::<_, String>(1)?, dis != 0),
+                ))
             })
             .map_err(db_error)?;
 
         let mut map = std::collections::HashMap::new();
         for row in rows {
-            let (id, fp) = row.map_err(db_error)?;
-            map.insert(id, fp);
+            let (id, state) = row.map_err(db_error)?;
+            map.insert(id, state);
         }
         Ok(map)
+    }
+
+    /// Elimina registros obsoletos de alertas que ya no están activas o cambiaron de huella,
+    /// permitiendo que vuelvan a notificar si la condición reaparece más adelante.
+    pub fn prune_resolved_notification_acks(
+        &self,
+        username: &str,
+        active_pairs: &[(String, String)],
+    ) -> NasResult<usize> {
+        let active: std::collections::HashMap<&str, &str> = active_pairs
+            .iter()
+            .map(|(id, fp)| (id.as_str(), fp.as_str()))
+            .collect();
+        let existing = self.list_notification_states(username)?;
+        let stale_ids: Vec<String> = existing
+            .iter()
+            .filter(|(id, (fp, _))| active.get(id.as_str()).map_or(true, |a_fp| *a_fp != fp))
+            .map(|(id, _)| id.clone())
+            .collect();
+        if stale_ids.is_empty() {
+            return Ok(0);
+        }
+        let mut conn = self.lock_conn()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        let mut deleted = 0usize;
+        {
+            let mut stmt = tx
+                .prepare("DELETE FROM notification_acks WHERE username = ?1 AND notif_id = ?2")
+                .map_err(db_error)?;
+            for id in stale_ids {
+                deleted += stmt.execute(params![username, id]).map_err(db_error)?;
+            }
+        }
+        tx.commit().map_err(db_error)?;
+        Ok(deleted)
+    }
+
+    /// Devuelve el mapa `notif_id -> fingerprint` reconocido por el usuario.
+    pub fn list_notification_acks(
+        &self,
+        username: &str,
+    ) -> NasResult<std::collections::HashMap<String, String>> {
+        Ok(self
+            .list_notification_states(username)?
+            .into_iter()
+            .map(|(id, (fp, _))| (id, fp))
+            .collect())
     }
 }
 
@@ -651,5 +766,24 @@ mod tests {
             Some("fp_f1")
         );
         assert!(db.list_notification_acks("otro").expect("otro").is_empty());
+
+        db.dismiss_notification("admin", "backup:failed:t1", "fp_v2", 1010)
+            .expect("dismiss");
+        let states = db.list_notification_states("admin").expect("states");
+        assert_eq!(
+            states.get("backup:failed:t1"),
+            Some(&("fp_v2".to_string(), true))
+        );
+        // Al resolverse `storage:fstab`, su registro se purga automáticamente.
+        let pruned = db
+            .prune_resolved_notification_acks(
+                "admin",
+                &[("backup:failed:t1".to_string(), "fp_v2".to_string())],
+            )
+            .expect("prune");
+        assert_eq!(pruned, 1);
+        let states_after = db.list_notification_states("admin").expect("states_after");
+        assert!(!states_after.contains_key("storage:fstab"));
+        assert!(states_after.contains_key("backup:failed:t1"));
     }
 }
