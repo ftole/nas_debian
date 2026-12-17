@@ -861,3 +861,47 @@ async fn files_bloquea_rutas_internas_y_nas_en_rol_backup() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn files_upload_rechaza_root_backups_sin_escribir_en_staging() {
+    let dir = temp_dir("files-upload-precheck");
+    let paths = paths_for(&dir);
+    let staging = paths.data_root.join(".nas_staging");
+    std::fs::create_dir_all(&staging).expect("staging");
+    std::fs::create_dir_all(paths.data_root.join("BACKUPS_HISTORICOS/t1")).expect("bkp");
+
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
+        .expect("usuario");
+    let auth = Auth::with_csrf_secret(db, 3600, false, [0x42u8; 32]);
+    let session = auth
+        .login("admin", "Secreta123", chrono::Utc::now().timestamp())
+        .expect("login")
+        .expect("sesion");
+    let cookie = format!("nas_session={session}");
+    let csrf = auth.csrf_for_session(&session);
+    let app = router(AppState::new(auth, paths, ServerRole::Backup));
+
+    let boundary = "BOUNDARY_PRECHECK_123";
+    let body = upload_body(boundary, "t1", "payload.txt", "no debe escribirse");
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/files/upload?root=backups&path=t1")
+        .header("cookie", &cookie)
+        .header("x-csrf-token", &csrf)
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(body)
+        .expect("req");
+    let res = app.oneshot(req).await.expect("resp");
+    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    let leftover = std::fs::read_dir(&staging).expect("read_dir").count();
+    assert_eq!(
+        leftover, 0,
+        "no debe crear temporales .upload-* antes de validar destino"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
