@@ -346,6 +346,7 @@ async fn cabeceras_de_seguridad_presentes() {
     assert!(csp.contains("'wasm-unsafe-eval'"), "csp: {csp}");
     assert!(csp.contains("blob:"), "csp: {csp}");
     assert!(csp.contains("font-src 'self' data:"), "csp: {csp}");
+    assert!(csp.contains("media-src 'self' data: blob:"), "csp: {csp}");
     assert!(csp.contains("frame-src 'self' blob:"), "csp: {csp}");
     assert!(csp.contains("frame-ancestors 'self'"), "csp: {csp}");
     assert!(headers.contains_key("x-frame-options"));
