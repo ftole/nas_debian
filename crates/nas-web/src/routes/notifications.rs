@@ -26,6 +26,13 @@ const NOTIFICATIONS_CACHE_TTL: Duration = Duration::from_secs(30);
 /// Caché acotada en memoria de notificaciones del sistema por instancia `AppState`.
 pub type NotificationsCache = Arc<Mutex<Option<(Instant, Vec<SystemNotification>)>>>;
 
+/// Invalida la caché de notificaciones para reflejar de inmediato cambios tras acciones mutantes.
+pub(crate) fn invalidate_notifications_cache(state: &AppState) {
+    if let Ok(mut guard) = state.notifications_cache.lock() {
+        *guard = None;
+    }
+}
+
 /// Notificación operativa consolidada del servidor.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct SystemNotification {
@@ -249,11 +256,12 @@ pub(crate) fn evaluate_service_alerts(
         let unit = row["service"].as_str().unwrap_or("");
         let label = row["name"].as_str().unwrap_or(unit);
         let active = row["active"].as_bool().unwrap_or(true);
+        let enabled = row["enabled"].as_bool().unwrap_or(false);
         if active || unit.is_empty() {
             continue;
         }
         let relevant = match unit {
-            "smbd" | "nmbd" | "wsdd2" => role.has_shares(),
+            "smbd" | "nmbd" | "wsdd2" => role.has_shares() || enabled,
             "nginx" | "cron" => true,
             _ => false,
         };
@@ -345,7 +353,10 @@ fn collect_system_notifications_raw(
             list.extend(evaluate_storage_and_ups_alerts(&overview, &fstab, &ups, ts));
         }
         if Path::new("/run/systemd/system").is_dir() {
-            let services = crate::legacy::service_rows(&runner);
+            let mut services = crate::legacy::service_rows(&runner);
+            if !role.has_shares() {
+                enrich_samba_enabled_states(&mut services, &runner);
+            }
             list.extend(evaluate_service_alerts(&services, role, ts));
         }
     }
@@ -393,6 +404,39 @@ fn collect_system_notifications_raw(
     }
 
     list
+}
+
+fn enrich_samba_enabled_states(rows: &mut [serde_json::Value], runner: &Runner) {
+    const UNITS: [&str; 3] = ["smbd", "nmbd", "wsdd2"];
+    let Ok(output) = runner.run(
+        &nas_exec::CommandSpec::new("systemctl")
+            .arg("is-enabled")
+            .args(UNITS)
+            .timeout(Duration::from_secs(5)),
+    ) else {
+        return;
+    };
+    let states: Vec<bool> = output
+        .stdout
+        .lines()
+        .map(|line| {
+            let s = line.trim();
+            s == "enabled" || s == "enabled-runtime"
+        })
+        .collect();
+    if states.len() != UNITS.len() {
+        return;
+    }
+    for row in rows {
+        let Some(unit) = row.get("service").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        if let Some(pos) = UNITS.iter().position(|u| *u == unit) {
+            if let Some(obj) = row.as_object_mut() {
+                obj.insert("enabled".into(), serde_json::json!(states[pos]));
+            }
+        }
+    }
 }
 
 fn load_cached_notifications(state: &AppState) -> Vec<SystemNotification> {
@@ -663,14 +707,15 @@ mod tests {
 
         let svcs = vec![
             serde_json::json!({ "service": "smbd", "name": "Samba", "active": false }),
+            serde_json::json!({ "service": "wsdd2", "name": "WSD", "active": false, "enabled": true }),
             serde_json::json!({ "service": "cron", "name": "Cron", "active": false }),
         ];
         let bkp_svcs = evaluate_service_alerts(&svcs, ServerRole::Backup, 1_700_000_000);
-        assert_eq!(bkp_svcs.len(), 1);
-        assert_eq!(bkp_svcs[0].id, "service:down:cron");
+        let bkp_ids: Vec<&str> = bkp_svcs.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(bkp_ids, vec!["service:down:wsdd2", "service:down:cron"]);
 
         let arch_svcs = evaluate_service_alerts(&svcs, ServerRole::Arquivos, 1_700_000_000);
-        assert_eq!(arch_svcs.len(), 2);
+        assert_eq!(arch_svcs.len(), 3);
     }
 
     #[test]
