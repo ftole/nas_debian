@@ -1,4 +1,4 @@
-2e339ba40f452df3b2bf855f4f9a63a1fd150bef89bfbc17944c20020b6ff23c     62183  crates/nas-web/assets/app.css
+e105171809aae61051ed3b337dadc42b76ef4710011082f34575536875ef035e     62056  crates/nas-web/assets/app.css
 136416b7df694bbaf693629bb8b00026610e7202c38879994938ba3c67623cf2      3291  crates/nas-web/assets/login.css
 20234ad567db1e1c58d6b67811df897d17566d985486502e3383c672dfcef340       571  crates/nas-web/assets/favicon.svg
 67e2f7eb79291c8d4a75ae193f5dbc962eb05e4d222645a169752409e59410eb      2126  crates/nas-web/assets/favicon.ico
@@ -28,7 +28,7 @@ f47d14daef562a5f1b06c43751f8c47fb5ded10d23af3cc4ca17e7cd906aa07f      7668  crat
 aeb8ef4246ebd941aa033a45ab02aab959ea3c87757fe19ffdf82830db9d064c     23307  crates/nas-web/assets/js/modules/files/render.js
 9ad3e2259fce0984cc4b002e3da931ae7c7eb37ee38ed1faafbd0e99e3336f99     14610  crates/nas-web/assets/js/modules/files/actions.js
 df86c94863b08906fd0c1cf1575221de34e8682f125d26c35208c0298a348f8b     24138  crates/nas-web/assets/js/modules/files/trash.js
-1f67fa38e2f7faec1bdff4b1dcd6b987ebe5d03df31b2bd3e2905dcb597b52f4     23113  crates/nas-web/assets/js/modules/files/preview.js
+e7f6999656a4548031053c7ae0ab1431f6ecdf17d289c5ba3863fed671a554bb     23641  crates/nas-web/assets/js/modules/files/preview.js
 29c7c55b385bafa2dc35072738e0ed130291b6f125e9cc5ec7bf4c120960d5f2      9309  crates/nas-web/assets/js/modules/files/viewers.js
 a1bd4c4c49bce289f1a5fa043636a12bcef834fbc6689a022c142f99c8ea21c3     25075  crates/nas-web/assets/js/modules/files/archive.js
 72124a44a211a0a6d942aa19227cf4d2b53197566cc7107c7260121886e17517     12057  crates/nas-web/assets/js/modules/domain.js
