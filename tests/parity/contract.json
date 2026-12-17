@@ -1349,6 +1349,7 @@
       "[id^=",
       "button[type=",
       "form",
+      "img, table, svg, canvas",
       "input",
       "input[name=",
       "meta[name=",
@@ -1515,7 +1516,7 @@
     "layout_ids": 547,
     "layout_classes": 159,
     "app_ids": 490,
-    "app_selectors": 46,
+    "app_selectors": 47,
     "app_endpoints": 97,
     "inline_handlers": 49
   }
