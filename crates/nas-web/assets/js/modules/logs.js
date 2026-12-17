@@ -47,12 +47,14 @@ async function loadLogs() {
     tbody.innerHTML = logs.map((l, index) => {
       const srcBadge = logOriginBadge(l);
       const actionLabel = l.action_label || l.event_label || l.action || l.event || l.unit || 'registro';
-      const badgeType = l.badge || 'blue';
+      const rawBadge = String(l.badge || 'blue');
+      const badgeType = ['ok', 'warn', 'err', 'blue', 'gray'].includes(rawBadge) ? rawBadge : 'blue';
       const targetText = l.target || l.task || l.unit || '-';
       const status = (l.status || 'OK').toUpperCase();
       const statusBadge = (status === 'SUCCESS' || status === 'OK' || status === 'ALLOW') ? 'badge-ok' : ((status === 'FAILED' || status === 'ERR' || status === 'BLOCK') ? 'badge-err' : 'badge-warn');
-      const countBadge = (l.count && l.count > 1)
-        ? `<span class="badge badge-antispam" title="Evento idéntico repetido ${l.count} veces">x${l.count}</span>`
+      const repeatCount = Number(l.count) || 0;
+      const countBadge = repeatCount > 1
+        ? `<span class="badge badge-antispam" title="Evento idéntico repetido ${repeatCount} veces">x${repeatCount}</span>`
         : '';
       const humanSummary = l.human || l.message || l.raw || '-';
 
