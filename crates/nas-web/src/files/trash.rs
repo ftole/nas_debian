@@ -480,7 +480,23 @@ fn next_unique_trash_ms(trash: &Path) -> i64 {
 mod trash_tests {
     use super::FileRoot;
 
-    fn root(tag: &str) -> FileRoot {
+    struct TestFileRoot(FileRoot);
+
+    impl std::ops::Deref for TestFileRoot {
+        type Target = FileRoot;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for TestFileRoot {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.0.root());
+        }
+    }
+
+    fn root(tag: &str) -> TestFileRoot {
         let dir = std::env::temp_dir().join(format!(
             "nas-trash-{tag}-{}-{}",
             std::process::id(),
@@ -489,7 +505,7 @@ mod trash_tests {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ));
-        FileRoot::new(dir).expect("root")
+        TestFileRoot(FileRoot::new(dir).expect("root"))
     }
 
     #[test]
