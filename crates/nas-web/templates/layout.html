@@ -168,10 +168,14 @@
           <svg class="icon"><use href="#icon-bell"></use></svg>
           <span class="badge badge-danger" id="notifications-badge" style="display:none; position:absolute; top:-4px; right:-4px; padding:1px 5px; font-size:10px; border-radius:10px; min-width:16px; text-align:center;">0</span>
         </button>
-        <div id="notifications-drawer" class="notifications-drawer" style="display:none; position:absolute; right:0; top:calc(100% + 8px); width:320px; max-height:400px; overflow-y:auto; background:var(--bg-surface); border:1px solid var(--border-color); border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.4); z-index:1050; padding:12px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; border-bottom:1px solid var(--border-color); padding-bottom:6px;">
+        <div id="notifications-drawer" class="notifications-drawer" style="display:none; position:absolute; right:0; top:calc(100% + 8px); width:340px; max-height:420px; overflow-y:auto; background:var(--bg-surface); border:1px solid var(--border-color); border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.4); z-index:1050; padding:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; border-bottom:1px solid var(--border-color); padding-bottom:6px; flex-wrap:wrap;">
             <strong style="font-size:13px;">Notificaciones</strong>
-            <button type="button" class="btn btn-secondary btn-xs" onclick="clearNotifications()" style="font-size:10px; padding:2px 6px;">Limpiar</button>
+            <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+              <button type="button" id="btn-notif-browser" class="btn btn-secondary btn-xs" onclick="requestBrowserNotifications()" style="font-size:10px; padding:2px 6px;">Activar Push</button>
+              <button type="button" id="btn-notif-sound" class="btn btn-secondary btn-xs" onclick="toggleNotificationSound()" style="font-size:10px; padding:2px 6px;">Sonido</button>
+              <button type="button" class="btn btn-secondary btn-xs" onclick="clearNotifications()" style="font-size:10px; padding:2px 6px;">Marcar leídas</button>
+            </div>
           </div>
           <div id="notifications-list" style="font-size:12px; color:var(--text-muted); display:flex; flex-direction:column; gap:6px;">
             <div style="text-align:center; padding:16px 0;">No hay notificaciones pendientes</div>
@@ -3713,6 +3717,7 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
   <script src="/js/modules/terminal.js?v=%%asset_version%%"></script>
   <script src="/js/modules/system.js?v=%%asset_version%%"></script>
   <script src="/js/modules/misc.js?v=%%asset_version%%"></script>
+  <script src="/js/modules/notifications.js?v=%%asset_version%%"></script>
   <script src="/js/modules/files.js?v=%%asset_version%%"></script>
   <script src="/js/modules/domain.js?v=%%asset_version%%"></script>
   <script src="/js/app.js?v=%%asset_version%%"></script>
