@@ -207,7 +207,7 @@ async function submitEditShare(event) {
       method: 'POST',
       body: JSON.stringify({ name, comment, scheme, hidden, groups, write_group: writeGroup }),
     });
-    showToast(`Recurso [${name}] actualizado.`, 'success');
+    showToast(`Se actualizó la carpeta compartida «${name}».`, 'success', { title: 'Carpetas compartidas' });
     closeModal('modal-edit-share');
     loadShares();
   } catch (e) {
@@ -256,7 +256,7 @@ async function submitNewShare(event) {
       }),
     });
 
-    showToast(`Recurso compartido [${name}] creado exitosamente.`, 'success');
+    showToast(`Carpeta compartida «${name}» creada correctamente.`, 'success', { title: 'Carpetas compartidas' });
     closeModal('modal-new-share');
     document.getElementById('form-new-share').reset();
     loadShares();
@@ -286,7 +286,7 @@ async function deleteShare(name) {
       body: JSON.stringify({ name }),
     });
 
-    showToast(`Recurso [${name}] eliminado.`, 'success');
+    showToast(`Se quitó la carpeta compartida «${name}».`, 'success', { title: 'Carpetas compartidas' });
     loadShares();
   } catch (e) {
     // Ya mostrado
