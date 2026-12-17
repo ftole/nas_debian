@@ -334,13 +334,23 @@ pub async fn api_login(
 /// Cierra la sesión eliminando la cookie y el registro en la base de datos.
 pub async fn logout(
     State(state): State<AppState>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
     headers: HeaderMap,
 ) -> Response {
     let cookies = cookie_header(&headers).to_string();
     if let Some(session_id) = crate::auth::cookie_value(&cookies).map(str::to_string) {
         let _ = state.run_db(move |db| db.delete_session(&session_id)).await;
     }
+    audit_ip(
+        &state,
+        &headers,
+        user.username(),
+        "logout",
+        "session",
+        "SUCCESS",
+        "",
+    )
+    .await;
 
     let mut response = Redirect::to("/login").into_response();
     if let Ok(header) = HeaderValue::from_str(&state.auth.clear_cookie_header()) {
