@@ -210,7 +210,10 @@ mod tests {
             "Error"
         );
 
-        let tmp_root = std::env::temp_dir().join(format!("test_bkp_ok_{}", std::process::id()));
+        let guard = crate::TestDirGuard(
+            std::env::temp_dir().join(format!("test_bkp_ok_{}", std::process::id())),
+        );
+        let tmp_root = guard.0.clone();
         let task_dir = tmp_root.join("t1");
         let snap_dir = task_dir.join("snapshot_2026-10-29_100000");
         std::fs::create_dir_all(&snap_dir).expect("snap_dir");
