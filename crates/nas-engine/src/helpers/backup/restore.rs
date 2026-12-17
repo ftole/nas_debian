@@ -379,6 +379,14 @@ pub fn restore_backup(
                     "falta CRED_FILE en la configuración de la tarea".into(),
                 ));
             };
+            let cred_meta = std::fs::symlink_metadata(cred_raw).map_err(|_| {
+                NasError::Denied(format!("archivo de credenciales no accesible: {cred_raw}"))
+            })?;
+            if cred_meta.file_type().is_symlink() || !cred_meta.is_file() {
+                return Err(NasError::Denied(
+                    "CRED_FILE no puede ser un enlace simbólico ni tipo no regular".into(),
+                ));
+            }
             let cred_base = std::fs::canonicalize("/etc/backup-credentials")
                 .unwrap_or_else(|_| PathBuf::from("/etc/backup-credentials"));
             let cred_canon = std::fs::canonicalize(cred_raw).map_err(|_| {
