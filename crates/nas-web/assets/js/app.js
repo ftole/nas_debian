@@ -465,125 +465,8 @@ function initApp() {
 }
 
 // ==============================================================================
-// 15. Notificaciones y Alertas Persistentes del Sistema
+// 15. Notificaciones del sistema (delegadas a modules/notifications.js)
 // ==============================================================================
-let _systemNotifications = [];
-
-function initSystemNotifications() {
-  try {
-    const saved = localStorage.getItem('nas_system_notifications');
-    if (saved) {
-      _systemNotifications = JSON.parse(saved);
-    }
-  } catch (e) { }
-  renderSystemNotifications();
-}
-
-function toggleNotificationsDrawer() {
-  const drawer = document.getElementById('notifications-drawer');
-  if (!drawer) return;
-  const isHidden = (drawer.style.display === 'none' || !drawer.style.display);
-  drawer.style.display = isHidden ? 'block' : 'none';
-}
-
-function clearNotifications() {
-  _systemNotifications = [];
-  try {
-    localStorage.removeItem('nas_system_notifications');
-  } catch (e) { }
-  renderSystemNotifications();
-}
-
-function addSystemNotification(item) {
-  if (!item.id) item.id = 'notif_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
-  if (!item.time) item.time = new Date().toLocaleTimeString();
-
-  const idx = _systemNotifications.findIndex(x => x.id === item.id);
-  if (idx >= 0) {
-    _systemNotifications[idx] = item;
-  } else {
-    _systemNotifications.unshift(item);
-  }
-  if (_systemNotifications.length > 25) {
-    _systemNotifications = _systemNotifications.slice(0, 25);
-  }
-  try {
-    localStorage.setItem('nas_system_notifications', JSON.stringify(_systemNotifications));
-  } catch (e) { }
-  renderSystemNotifications();
-}
-
-function renderSystemNotifications() {
-  const badge = document.getElementById('notifications-badge');
-  const list = document.getElementById('notifications-list');
-  const count = _systemNotifications.length;
-
-  if (badge) {
-    badge.textContent = count;
-    badge.style.display = count > 0 ? 'inline-block' : 'none';
-  }
-
-  if (list) {
-    if (count === 0) {
-      list.innerHTML = '<div style="text-align:center; padding:16px 0;">No hay notificaciones pendientes</div>';
-    } else {
-      list.innerHTML = _systemNotifications.map(n => {
-        const typeColor = n.type === 'danger' ? 'var(--accent-danger)' : (n.type === 'warning' ? 'var(--accent-warning)' : 'var(--accent-primary)');
-        return `
-          <div style="border-left:3px solid ${typeColor}; padding:6px 8px; background:rgba(255,255,255,0.03); border-radius:4px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong style="color:var(--text-primary); font-size:12px;">${escapeHtml(n.title)}</strong>
-              <span style="font-size:10px; color:var(--text-muted);">${escapeHtml(n.time)}</span>
-            </div>
-            <div style="font-size:11px; margin-top:3px; color:var(--text-secondary);">${escapeHtml(n.message)}</div>
-          </div>
-        `;
-      }).join('');
-    }
-  }
-
-  renderSystemBanners();
-}
-
-function renderSystemBanners() {
-  const container = document.getElementById('system-banners');
-  if (!container) return;
-
-  const urgent = _systemNotifications.filter(n => n.sticky || n.type === 'danger' || n.type === 'warning');
-  if (urgent.length === 0) {
-    container.innerHTML = '';
-    container.style.display = 'none';
-    return;
-  }
-
-  container.style.display = 'flex';
-  container.style.flexDirection = 'column';
-  container.style.gap = '8px';
-  container.innerHTML = urgent.map(n => {
-    const isDanger = n.type === 'danger';
-    const boxClass = isDanger ? 'alert-box-danger' : 'alert-box-warning';
-    const iconHref = isDanger ? '#icon-x-circle' : '#icon-alert-triangle';
-    return `
-      <div class="alert-box ${boxClass}" style="display:flex; justify-content:space-between; align-items:center; margin:0;">
-        <div style="display:flex; align-items:center; gap:8px;">
-          <svg class="icon icon-sm" style="flex-shrink:0;"><use href="${iconHref}"></use></svg>
-          <div>
-            <strong>${escapeHtml(n.title)}:</strong> <span>${escapeHtml(n.message)}</span>
-          </div>
-        </div>
-        <button type="button" class="btn btn-secondary btn-xs" data-banner-id="${escapeHtml(n.id)}" onclick="dismissBanner(this.dataset.bannerId)" style="padding:2px 8px; font-size:11px;">Entendido</button>
-      </div>
-    `;
-  }).join('');
-}
-
-function dismissBanner(id) {
-  _systemNotifications = _systemNotifications.filter(n => n.id !== id);
-  try {
-    localStorage.setItem('nas_system_notifications', JSON.stringify(_systemNotifications));
-  } catch (e) { }
-  renderSystemNotifications();
-}
 
 function toggleSidebar() {
   const sidebar = document.querySelector('.sidebar');
@@ -603,6 +486,10 @@ window.toggleNotificationDrawer = toggleNotificationsDrawer;
 window.clearNotifications = clearNotifications;
 window.emptyNotifications = clearNotifications;
 window.markAllAsRead = clearNotifications;
+window.dismissBanner = dismissBanner;
+window.openNotificationItem = openNotificationItem;
+window.toggleNotificationSound = toggleNotificationSound;
+window.requestBrowserNotifications = requestBrowserNotifications;
 window.logout = logoutSession;
 window.logoutSession = logoutSession;
 window.refreshDashboardMetrics = refreshDashboardMetrics;
