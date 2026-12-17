@@ -12,6 +12,23 @@ _extraer_bloque_sudoers() {
     ' src/core/deploy.sh
 }
 
+_validar_sudoers_con_visudo() {
+    local tmp="$1"
+    chmod 0440 "$tmp"
+    if [ "${EUID:-$(id -u)}" -ne 0 ] && sudo -n true 2>/dev/null; then
+        run sudo visudo -c -f "$tmp"
+    else
+        run visudo -c -f "$tmp"
+    fi
+    local res=$status
+    local out="$output"
+    if [ "$res" -ne 0 ] && [[ "$out" =~ "regular expressions are not supported" ]]; then
+        rm -f "$tmp"
+        skip "visudo en este runner no fue compilado con soporte para expresiones regulares"
+    fi
+    [ "$res" -eq 0 ]
+}
+
 @test "el fragmento sudoers de deploy.sh es valido para visudo" {
     command -v visudo >/dev/null 2>&1 || skip "visudo no disponible"
 
@@ -22,20 +39,8 @@ _extraer_bloque_sudoers() {
 
     # El heredoc es expandido por bash: ${PHP_VER} -> 8.4 y \\ -> \
     sed -i -e 's/\${PHP_VER}/8.4/g' -e 's/\\\\/\\/g' "$tmp"
-    chmod 0440 "$tmp"
-
-    if [ "${EUID:-$(id -u)}" -ne 0 ] && sudo -n true 2>/dev/null; then
-        run sudo visudo -c -f "$tmp"
-    else
-        run visudo -c -f "$tmp"
-    fi
-    local res=$status
-    local out="$output"
+    _validar_sudoers_con_visudo "$tmp"
     rm -f "$tmp"
-    if [ "$res" -ne 0 ] && [[ "$out" =~ "regular expressions are not supported" ]]; then
-        skip "visudo en este runner no fue compilado con soporte para expresiones regulares"
-    fi
-    [ "$res" -eq 0 ]
 }
 
 @test "el fragmento sudoers evita patrones que rompen el parser" {
@@ -185,16 +190,14 @@ _extraer_bloque_sudoers() {
     ' packaging/install.sh > "$tmp"
     [ -s "$tmp" ]
 
+    run grep -Eq '(--version \*|realm (discover|join|leave --remove --user) \*)' "$tmp"
+    [ "$status" -ne 0 ]
+
     if ! command -v visudo >/dev/null 2>&1; then
         rm -f "$tmp"
         skip "visudo no instalado en PATH"
     fi
-    run visudo -cf "$tmp"
-    [ "$status" -eq 0 ]
-
-    run grep -Eq '(--version \*|realm (discover|join|leave --remove --user) \*)' "$tmp"
-    [ "$status" -ne 0 ]
-
+    _validar_sudoers_con_visudo "$tmp"
     rm -f "$tmp"
 }
 
