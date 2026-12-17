@@ -43,7 +43,7 @@ async function executeRunBackupConfirm() {
 
   try {
     await apiFetch(`/api/backups/${encodeURIComponent(taskId)}/run`, { method: 'POST' });
-    showToast(`Respaldo de [${taskId}] iniciado en segundo plano.`, 'info');
+    showToast(`Se inició el respaldo «${taskId}» en segundo plano.`, 'info', { title: 'Respaldos' });
     closeModal('modal-run-backup-confirm');
     setTimeout(loadBackups, 1200);
     if (typeof pollNotifications === 'function') {
@@ -98,7 +98,7 @@ async function executeStopBackupConfirm() {
 
   try {
     const res = await apiFetch(`/api/backups/${encodeURIComponent(taskId)}/stop`, { method: 'POST' });
-    showToast(`Tarea de respaldo [${taskId}] cancelada.`, 'warning');
+    showToast(`Se canceló el respaldo «${taskId}».`, 'warning', { title: 'Respaldos' });
     closeModal('modal-stop-backup-confirm');
     const task = (_backupsData || []).find(x => x.id === taskId);
     if (task) {
@@ -384,7 +384,7 @@ async function submitRestoreBackup(event) {
     });
 
     closeModal('modal-restore-backup');
-    showToast(res.message || 'Restauración completada exitosamente.', 'success');
+    showToast(res.message || 'La restauración finalizó correctamente.', 'success', { title: 'Respaldos' });
   } catch (e) {
     // Ya mostrado por apiFetch
   } finally {
@@ -408,7 +408,7 @@ async function deletePermanentBackup(taskId, name) {
       body: JSON.stringify({ id: taskId, name: name }),
     });
 
-    showToast(res.message || `Respaldo permanente [${name}] eliminado.`, 'success');
+    showToast(res.message || `Se eliminó la copia permanente «${name}».`, 'success', { title: 'Respaldos' });
     loadPermanentBackups();
   } catch (e) {
     // Ya mostrado por apiFetch
