@@ -88,6 +88,8 @@ pub struct AppState {
     pub upload_ops: Arc<tokio::sync::Semaphore>,
     /// Semáforo que acota la cola de subidas en espera para aplicar backpressure.
     pub upload_queue: Arc<tokio::sync::Semaphore>,
+    /// Caché breve en memoria de notificaciones operativas del sistema.
+    pub notifications_cache: routes::notifications::NotificationsCache,
 }
 
 impl AppState {
@@ -118,6 +120,7 @@ impl AppState {
             auth_queue,
             upload_ops,
             upload_queue,
+            notifications_cache: Arc::new(std::sync::Mutex::new(None)),
         }
     }
 
@@ -241,6 +244,10 @@ pub fn router(state: AppState) -> Router {
         .route("/js/modules/shares.js", get(routes::module_shares_js))
         .route("/js/modules/services.js", get(routes::module_services_js))
         .route("/js/modules/misc.js", get(routes::module_misc_js))
+        .route(
+            "/js/modules/notifications.js",
+            get(routes::module_notifications_js),
+        )
         .route("/js/modules/logs.js", get(routes::module_logs_js))
         .route("/js/modules/files.js", get(routes::module_files_js))
         .route("/js/modules/domain.js", get(routes::module_domain_js))
@@ -287,6 +294,7 @@ pub fn router(state: AppState) -> Router {
         .merge(routes::preview::router())
         .merge(routes::trash::router())
         .merge(routes::logs::router())
+        .merge(routes::notifications::router())
         .route(
             "/api/files/upload",
             post(routes::files::files_upload).layer(DefaultBodyLimit::max(
