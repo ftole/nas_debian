@@ -13,7 +13,8 @@ let _notifInitialized = false;
 let _seenFingerprints = new Set();
 let _notifAudioCtx = null;
 let _pendingSoundSeverity = null;
-const _xpWavCache = new Map();
+const _xpAudioEls = new Map();
+const _xpPrimed = new Set();
 
 function isNotificationSoundMuted() {
   try {
@@ -43,112 +44,28 @@ function saveSeenFingerprints() {
   } catch (_e) { }
 }
 
-function buildXpSynthSampleBuffer(severity) {
-  const sampleRate = 22050;
-  // Acordes polifónicos inspirados en sonidos clásicos estilo Windows XP:
-  // info (~XP Balloon), warning (~XP Exclamation), danger (~XP Critical Stop)
-  const recipes = {
-    info: {
-      duration: 0.62,
-      gain: 0.55,
-      notes: [
-        { start: 0.00, dur: 0.24, freqs: [659.25, 987.77], attack: 0.008, decay: 7.5, wood: 0.22 },
-        { start: 0.11, dur: 0.48, freqs: [830.61, 987.77, 1318.51], attack: 0.008, decay: 5.0, wood: 0.18 },
-      ],
-    },
-    warning: {
-      duration: 0.66,
-      gain: 0.58,
-      notes: [
-        { start: 0.00, dur: 0.20, freqs: [440.0, 554.37, 659.25], attack: 0.006, decay: 8.0, wood: 0.26 },
-        { start: 0.14, dur: 0.50, freqs: [587.33, 739.99, 880.0], attack: 0.006, decay: 4.8, wood: 0.24 },
-      ],
-    },
-    danger: {
-      duration: 0.58,
-      gain: 0.65,
-      notes: [
-        { start: 0.00, dur: 0.17, freqs: [174.61, 261.63, 415.30], attack: 0.004, decay: 10.0, wood: 0.38 },
-        { start: 0.12, dur: 0.44, freqs: [155.56, 233.08, 392.00], attack: 0.004, decay: 6.2, wood: 0.36 },
-      ],
-    },
-  };
-  const cfg = recipes[severity] || recipes.info;
-  const totalSamples = Math.floor(sampleRate * cfg.duration);
-  const mix = new Float32Array(totalSamples);
-
-  for (const note of cfg.notes) {
-    const startIdx = Math.floor(note.start * sampleRate);
-    const lenIdx = Math.min(totalSamples - startIdx, Math.floor(note.dur * sampleRate));
-    const nFreqs = note.freqs.length || 1;
-    for (let i = 0; i < lenIdx; i++) {
-      const t = i / sampleRate;
-      const att = t < note.attack ? (t / note.attack) : 1.0;
-      const env = att * Math.exp(-t * note.decay);
-      let s = 0;
-      for (let fIdx = 0; fIdx < nFreqs; fIdx++) {
-        const f = note.freqs[fIdx];
-        // Fundamental cálida + 2º/3º armónico para timbre campana/eléctrico estilo XP
-        s += Math.sin(2 * Math.PI * f * t)
-          + note.wood * Math.sin(2 * Math.PI * f * 2 * t)
-          + (note.wood * 0.45) * Math.sin(2 * Math.PI * f * 3 * t);
-      }
-      mix[startIdx + i] += (s / nFreqs) * env * cfg.gain;
-    }
+function getXpAudioElement(severity) {
+  const kind = severity === 'danger' ? 'danger' : (severity === 'warning' ? 'warning' : 'info');
+  if (!_xpAudioEls.has(kind)) {
+    const el = new Audio(`/sounds/xp-${kind}.wav`);
+    el.preload = 'auto';
+    el.volume = 0.9;
+    _xpAudioEls.set(kind, el);
   }
-
-  // Eco corto sutil (48ms) característico de la cola espacial de XP
-  const delaySamples = Math.floor(sampleRate * 0.048);
-  for (let i = delaySamples; i < totalSamples; i++) {
-    mix[i] += mix[i - delaySamples] * 0.18;
-  }
-
-  return { sampleRate, samples: mix };
+  return _xpAudioEls.get(kind);
 }
 
-function getXpWavDataUri(severity) {
-  const key = severity === 'danger' ? 'danger' : (severity === 'warning' ? 'warning' : 'info');
-  if (_xpWavCache.has(key)) return _xpWavCache.get(key);
-
-  const { sampleRate, samples } = buildXpSynthSampleBuffer(key);
-  const dataLen = samples.length * 2;
-  const buf = new ArrayBuffer(44 + dataLen);
-  const view = new DataView(buf);
-  const writeStr = (off, str) => {
-    for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
-  };
-
-  writeStr(0, 'RIFF');
-  view.setUint32(4, 36 + dataLen, true);
-  writeStr(8, 'WAVE');
-  writeStr(12, 'fmt ');
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeStr(36, 'data');
-  view.setUint32(40, dataLen, true);
-
-  for (let i = 0; i < samples.length; i++) {
-    const clamped = Math.max(-0.98, Math.min(0.98, Math.tanh(samples[i])));
-    view.setInt16(44 + i * 2, Math.round(clamped * 32767), true);
-  }
-
-  const bytes = new Uint8Array(buf);
-  let bin = '';
-  const chunk = 8192;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  const uri = 'data:audio/wav;base64,' + btoa(bin);
-  _xpWavCache.set(key, uri);
-  return uri;
+function preloadXpAudioElements() {
+  ['info', 'warning', 'danger'].forEach(kind => {
+    try {
+      const el = getXpAudioElement(kind);
+      el.load();
+    } catch (_e) { }
+  });
 }
 
-async function unlockNotificationAudio() {
+function unlockNotificationAudio() {
+  let audioReady = false;
   try {
     const AudioCtor = window.AudioContext || window.webkitAudioContext;
     if (AudioCtor) {
@@ -156,67 +73,114 @@ async function unlockNotificationAudio() {
         _notifAudioCtx = new AudioCtor();
       }
       if (_notifAudioCtx.state === 'suspended') {
-        await _notifAudioCtx.resume();
+        _notifAudioCtx.resume().catch(() => { });
       }
-    }
-    const running = !_notifAudioCtx || _notifAudioCtx.state === 'running';
-    if (running) {
-      document.removeEventListener('pointerdown', unlockNotificationAudio);
-      document.removeEventListener('keydown', unlockNotificationAudio);
-      if (_pendingSoundSeverity) {
-        const queued = _pendingSoundSeverity;
-        _pendingSoundSeverity = null;
-        await playNotificationSound(queued);
-      }
-      return true;
+      audioReady = _notifAudioCtx.state === 'running';
+    } else {
+      audioReady = true;
     }
   } catch (_e) { }
-  return false;
+
+  // Desbloqueo síncrono de <audio> pre-cargados dentro del gesto del usuario
+  ['info', 'warning', 'danger'].forEach(kind => {
+    if (_xpPrimed.has(kind)) return;
+    try {
+      const el = getXpAudioElement(kind);
+      el.muted = true;
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          el.pause();
+          el.currentTime = 0;
+          el.muted = false;
+          _xpPrimed.add(kind);
+        }).catch(() => {
+          el.muted = false;
+        });
+      }
+    } catch (_e) { }
+  });
+
+  if (audioReady || _xpPrimed.size > 0) {
+    document.removeEventListener('pointerdown', unlockNotificationAudio);
+    document.removeEventListener('keydown', unlockNotificationAudio);
+    if (_pendingSoundSeverity) {
+      const queued = _pendingSoundSeverity;
+      _pendingSoundSeverity = null;
+      playNotificationSound(queued);
+    }
+  }
+  return audioReady || _xpPrimed.size > 0;
 }
 
-async function playNotificationSound(severity) {
-  if (isNotificationSoundMuted()) return false;
-  const kind = severity === 'danger' ? 'danger' : (severity === 'warning' ? 'warning' : 'info');
-
-  // 1) Motor principal: Audio HTML5 con WAV PCM polifónico estilo XP en memoria
-  try {
-    const audio = new Audio(getXpWavDataUri(kind));
-    audio.volume = 0.85;
-    await audio.play();
-    return true;
-  } catch (_e) { }
-
-  // 2) Respaldo: AudioContext BufferSource con colchón de 40ms tras resume()
+function playSynthFallback(kind) {
   try {
     const AudioCtor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtor) {
-      _pendingSoundSeverity = kind;
-      return false;
-    }
+    if (!AudioCtor) return Promise.resolve(false);
     if (!_notifAudioCtx) {
       _notifAudioCtx = new AudioCtor();
     }
-    if (_notifAudioCtx.state !== 'running') {
-      try {
-        await _notifAudioCtx.resume();
-      } catch (_e) { }
+    const triggerOsc = () => {
+      const notes = kind === 'danger'
+        ? [196, 164.81]
+        : (kind === 'warning' ? [440, 587.33] : [659.25, 987.77]);
+      const now = _notifAudioCtx.currentTime + 0.03;
+      notes.forEach((freq, idx) => {
+        const osc = _notifAudioCtx.createOscillator();
+        const gain = _notifAudioCtx.createGain();
+        const start = now + idx * 0.14;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.28, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+        osc.connect(gain);
+        gain.connect(_notifAudioCtx.destination);
+        osc.start(start);
+        osc.stop(start + 0.24);
+      });
+    };
+    if (_notifAudioCtx.state === 'running') {
+      triggerOsc();
+      return Promise.resolve(true);
     }
-    if (_notifAudioCtx.state !== 'running') {
-      _pendingSoundSeverity = kind;
+    return _notifAudioCtx.resume().then(() => {
+      if (_notifAudioCtx.state === 'running') {
+        triggerOsc();
+        return true;
+      }
       return false;
-    }
-
-    const { sampleRate, samples } = buildXpSynthSampleBuffer(kind);
-    const audioBuf = _notifAudioCtx.createBuffer(1, samples.length, sampleRate);
-    audioBuf.copyToChannel(samples, 0);
-    const src = _notifAudioCtx.createBufferSource();
-    src.buffer = audioBuf;
-    src.connect(_notifAudioCtx.destination);
-    src.start(_notifAudioCtx.currentTime + 0.04);
-    return true;
+    }).catch(() => false);
   } catch (_e) {
-    _pendingSoundSeverity = kind;
-    return false;
+    return Promise.resolve(false);
+  }
+}
+
+function playNotificationSound(severity) {
+  if (isNotificationSoundMuted()) return Promise.resolve(false);
+  const kind = severity === 'danger' ? 'danger' : (severity === 'warning' ? 'warning' : 'info');
+
+  try {
+    const el = getXpAudioElement(kind);
+    el.muted = false;
+    el.volume = 0.9;
+    try { el.currentTime = 0; } catch (_e) { }
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      return playPromise.then(() => {
+        _xpPrimed.add(kind);
+        return true;
+      }).catch(() => playSynthFallback(kind).then(ok => {
+        if (!ok) _pendingSoundSeverity = kind;
+        return ok;
+      }));
+    }
+    return Promise.resolve(true);
+  } catch (_e) {
+    return playSynthFallback(kind).then(ok => {
+      if (!ok) _pendingSoundSeverity = kind;
+      return ok;
+    });
   }
 }
 
@@ -248,40 +212,41 @@ function updateNotificationControlsUi() {
   }
 }
 
-async function toggleNotificationSound() {
-  await unlockNotificationAudio();
+function toggleNotificationSound() {
+  unlockNotificationAudio();
   const next = !isNotificationSoundMuted();
   try {
     localStorage.setItem(NOTIF_MUTED_STORAGE_KEY, next ? '1' : '0');
   } catch (_e) { }
   updateNotificationControlsUi();
   if (!next) {
-    await playNotificationSound('info');
+    playNotificationSound('info');
   }
 }
 
-async function testNotificationAlert() {
+function testNotificationAlert() {
   if (isNotificationSoundMuted()) {
-    showToast('El sonido está silenciado. Pulsa "Silencio" para reactivarlo.', 'warning', {
-      title: 'Audio silenciado',
+    showToast('El sonido está silenciado. Pulsa "Silencio" para volver a activarlo.', 'warning', {
+      title: 'Sonido desactivado',
     });
   }
-  await unlockNotificationAudio();
   const sample = {
     id: 'nas:test:alert',
-    title: 'Prueba de notificación',
-    message: 'Tono estilo XP, aviso flotante y push del panel listos.',
+    title: 'Prueba de avisos',
+    message: 'Las alertas en pantalla y el sonido estilo Windows XP están funcionando.',
     view: 'dashboard',
     severity: 'warning',
     fingerprint: 'test-' + Date.now(),
   };
   showToast(sample.message, 'warning', { title: sample.title, view: sample.view });
-  const played = await playNotificationSound(sample.severity);
-  if (!played && !isNotificationSoundMuted()) {
-    showToast('El navegador bloqueó el audio o no detecta salida de sonido activa en este equipo.', 'info', {
-      title: 'Audio no reproducido',
-    });
-  }
+  // Iniciar audio de forma síncrona dentro del clic sin `await` previo:
+  playNotificationSound(sample.severity).then(played => {
+    if (!played && !isNotificationSoundMuted()) {
+      showToast('El navegador no permitió reproducir audio o no detectó altavoces en este equipo.', 'info', {
+        title: 'Audio bloqueado por el navegador',
+      });
+    }
+  });
   triggerBrowserPush(sample, false);
 }
 
@@ -597,19 +562,16 @@ async function pollNotifications() {
     saveSeenFingerprints();
     renderSystemNotifications();
 
-    const wasInitialized = _notifInitialized;
     _notifInitialized = true;
 
     if (incomingNew.length > 0) {
       incomingNew.slice(0, 3).forEach(n => {
         showToast(n.message, notifToastType(n.severity), { title: n.title, view: n.view });
-        if (wasInitialized) {
-          triggerBrowserPush(n, true);
-        }
+        triggerBrowserPush(n, true);
       });
       if (incomingNew.length > 3) {
-        showToast(`Y ${incomingNew.length - 3} notificación(es) nueva(s) más en la campanita.`, 'info', {
-          title: 'Centro de notificaciones',
+        showToast(`Tienes ${incomingNew.length - 3} aviso(s) adicional(es) en la campanita.`, 'info', {
+          title: 'Más notificaciones pendientes',
         });
       }
       playNotificationSound(highestSeverity(incomingNew));
@@ -630,6 +592,7 @@ function stopNotificationPolling() {
 
 function initSystemNotifications() {
   loadSeenFingerprints();
+  preloadXpAudioElements();
   updateNotificationControlsUi();
   renderSystemNotifications();
 
