@@ -91,10 +91,10 @@ function renderStoragePools(units) {
       ? `<button type="button" class="btn btn-secondary btn-sm" data-unit-id="${unitIdEsc}" onclick="openExtendPoolWizard(this.dataset.unitId)" title="Sumar otro disco a este pool">+ Ampliar</button>`
       : '';
     const scrubBtn = isBtrfs
-      ? `<button type="button" class="btn btn-secondary btn-sm" onclick="runUnitScrub('${unitIdEsc}')" title="Auditar integridad Btrfs">Scrub</button>`
+      ? `<button type="button" class="btn btn-secondary btn-sm" data-unit-id="${unitIdEsc}" onclick="runUnitScrub(this.dataset.unitId)" title="Auditar integridad Btrfs">Scrub</button>`
       : '';
     const umountBtn = !u.is_main
-      ? `<button type="button" class="btn btn-danger btn-sm" onclick="confirmUnmountUnit('${unitIdEsc}')" title="Desmontar y retirar de fstab">Desmontar</button>`
+      ? `<button type="button" class="btn btn-danger btn-sm" data-unit-id="${unitIdEsc}" onclick="confirmUnmountUnit(this.dataset.unitId)" title="Desmontar y retirar de fstab">Desmontar</button>`
       : '';
 
     return `
