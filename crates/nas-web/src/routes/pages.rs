@@ -325,6 +325,11 @@ pub async fn module_misc_js() -> Response {
     js_response(crate::assets::MODULE_MISC_JS)
 }
 
+/// Módulos por dominio: notifications.
+pub async fn module_notifications_js() -> Response {
+    js_response(crate::assets::MODULE_NOTIFICATIONS_JS)
+}
+
 /// Módulos por dominio: services.
 pub async fn module_services_js() -> Response {
     js_response(crate::assets::MODULE_SERVICES_JS)
