@@ -885,6 +885,8 @@
       "btn-logout",
       "btn-new-file",
       "btn-new-folder",
+      "btn-notif-browser",
+      "btn-notif-sound",
       "btn-notifications",
       "btn-pptx-next",
       "btn-pptx-prev",
@@ -1406,6 +1408,9 @@
       "/api/logs",
       "/api/metrics",
       "/api/network",
+      "/api/notifications",
+      "/api/notifications/ack",
+      "/api/notifications/clear",
       "/api/security/status",
       "/api/services",
       "/api/services/manage",
@@ -1482,6 +1487,7 @@
       "openFreezeModal",
       "openGroupMembers",
       "openLogDetail",
+      "openNotificationItem",
       "openRenameGroup",
       "openRestoreBackup",
       "openSharePermissions",
@@ -1508,9 +1514,9 @@
   "counts": {
     "layout_ids": 547,
     "layout_classes": 159,
-    "app_ids": 489,
+    "app_ids": 491,
     "app_selectors": 46,
-    "app_endpoints": 93,
-    "inline_handlers": 48
+    "app_endpoints": 96,
+    "inline_handlers": 49
   }
 }
