@@ -66,6 +66,9 @@ pub const MODULE_LOGS_JS: &[u8] = include_bytes!("../assets/js/modules/logs.js")
 /// Módulos por dominio: misc.
 pub const MODULE_MISC_JS: &[u8] = include_bytes!("../assets/js/modules/misc.js");
 
+/// Módulos por dominio: notificaciones.
+pub const MODULE_NOTIFICATIONS_JS: &[u8] = include_bytes!("../assets/js/modules/notifications.js");
+
 /// Módulos por dominio: services.
 pub const MODULE_SERVICES_JS: &[u8] = include_bytes!("../assets/js/modules/services.js");
 
