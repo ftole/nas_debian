@@ -261,7 +261,7 @@ pub fn daemon_reload(runner: &Runner, sudo: bool) -> NasResult<()> {
     if sudo {
         spec = spec.sudo(SudoMode::Passwordless);
     }
-    let _ = runner.run(&spec)?;
+    runner.run(&spec)?.ensure_success()?;
     Ok(())
 }
 
