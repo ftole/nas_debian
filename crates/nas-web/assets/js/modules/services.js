@@ -91,7 +91,6 @@ async function runDiagnosticTest(type) {
     if (resultEl) {
       resultEl.innerHTML = `<span style="color:var(--accent-danger); font-weight:600;">${escapeHtml(cleanMsg)}</span>`;
     }
-    showToast(cleanMsg, 'error', { title: 'Diagnóstico' });
   }
 }
 
