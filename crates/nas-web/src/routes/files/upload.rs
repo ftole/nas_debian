@@ -218,6 +218,24 @@ pub async fn files_upload(
     response
 }
 
+async fn precheck_upload_destination(
+    state: &AppState,
+    root_name: Option<&str>,
+    directory: Option<&str>,
+) -> Option<Response> {
+    let root = match file_root_for_async(state, root_name).await {
+        Ok(r) => r,
+        Err(resp) => return Some(*resp),
+    };
+    let dir_str = directory.unwrap_or("").trim();
+    if let Some(desc) = root.is_protected_path(dir_str) {
+        return Some(error_response(nas_core::NasError::Denied(format!(
+            "operación denegada: {desc} están protegidos contra escritura y subidas"
+        ))));
+    }
+    None
+}
+
 async fn files_upload_inner(
     state: AppState,
     query: std::collections::HashMap<String, String>,
@@ -245,6 +263,13 @@ async fn files_upload_inner(
         .and_then(|s| s.trim().parse::<u64>().ok());
 
     let mut staging_dir: Option<PathBuf> = None;
+    if root_name.is_some() || directory.is_some() {
+        if let Some(resp) =
+            precheck_upload_destination(&state, root_name.as_deref(), directory.as_deref()).await
+        {
+            return resp;
+        }
+    }
     if root_name.is_some() {
         let dir = resolve_staging_dir_async(&state, root_name.as_deref()).await;
         if let Some(resp) = check_staging_space(&state, &dir, content_len).await {
@@ -280,6 +305,18 @@ async fn files_upload_inner(
                         staging_dir = None;
                     }
                     root_name = Some(text);
+                    if let Some(resp) = precheck_upload_destination(
+                        &state,
+                        root_name.as_deref(),
+                        directory.as_deref(),
+                    )
+                    .await
+                    {
+                        for (temp, _) in &staged_files {
+                            let _ = tokio::fs::remove_file(temp).await;
+                        }
+                        return resp;
+                    }
                 }
                 Err(error) => {
                     for (temp, _) in &staged_files {
@@ -292,7 +329,21 @@ async fn files_upload_inner(
         }
         if name == "path" {
             match field.text().await {
-                Ok(text) => directory = Some(text),
+                Ok(text) => {
+                    directory = Some(text);
+                    if let Some(resp) = precheck_upload_destination(
+                        &state,
+                        root_name.as_deref(),
+                        directory.as_deref(),
+                    )
+                    .await
+                    {
+                        for (temp, _) in &staged_files {
+                            let _ = tokio::fs::remove_file(temp).await;
+                        }
+                        return resp;
+                    }
+                }
                 Err(error) => {
                     for (temp, _) in &staged_files {
                         let _ = tokio::fs::remove_file(temp).await;
@@ -304,6 +355,15 @@ async fn files_upload_inner(
         }
         if name != "file" {
             continue;
+        }
+
+        if let Some(resp) =
+            precheck_upload_destination(&state, root_name.as_deref(), directory.as_deref()).await
+        {
+            for (temp, _) in &staged_files {
+                let _ = tokio::fs::remove_file(temp).await;
+            }
+            return resp;
         }
 
         let active_staging_dir = match &staging_dir {
