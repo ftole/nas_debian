@@ -298,7 +298,6 @@ logs-limit-select
 logs-search-input
 logs-table-body
 masthead-hostname
-mobile-menu-btn
 modal-backup-logs-content
 modal-backup-logs-title
 modal-confirm
