@@ -252,7 +252,7 @@ async function submitNewBackup(event) {
       }),
     });
 
-    showToast(`Tarea de respaldo [${id}] programada con éxito.`, 'success');
+    showToast(`Respaldo «${id}» programado correctamente.`, 'success', { title: 'Respaldos' });
     closeModal('modal-new-backup');
     document.getElementById('form-new-backup').reset();
     toggleBackupPermanentDest();
@@ -272,7 +272,7 @@ let _editBkpPort = 22;
 function openEditBackup(id) {
   const t = (_backupsData || []).find(x => x.id === id);
   if (!t) {
-    showToast(`No se encontró la tarea de respaldo [${id}].`, 'error');
+    showToast(`No se encontró la tarea de respaldo «${id}».`, 'error', { title: 'Respaldos' });
     return;
   }
 
@@ -437,7 +437,7 @@ async function submitEditBackup(event) {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    showToast(res.message || `Tarea de respaldo [${id}] actualizada con éxito.`, 'success');
+    showToast(res.message || `Respaldo «${id}» actualizado correctamente.`, 'success', { title: 'Respaldos' });
     closeModal('modal-edit-backup');
     loadBackups();
   } catch (e) {
