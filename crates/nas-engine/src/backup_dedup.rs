@@ -768,7 +768,7 @@ fn list_completed_containers(hist_task_dir: &Path, perm_task_dir: &Path) -> Vec<
     if let Ok(entries) = fs::read_dir(hist_task_dir) {
         for entry in entries.flatten() {
             let p = entry.path();
-            if p.is_dir()
+            if fs::symlink_metadata(&p).is_ok_and(|m| !m.file_type().is_symlink() && m.is_dir())
                 && p.file_name()
                     .and_then(|n| n.to_str())
                     .is_some_and(|n| n.starts_with("snapshot_"))
@@ -783,7 +783,7 @@ fn list_completed_containers(hist_task_dir: &Path, perm_task_dir: &Path) -> Vec<
     if let Ok(entries) = fs::read_dir(perm_task_dir) {
         for entry in entries.flatten() {
             let p = entry.path();
-            if p.is_dir()
+            if fs::symlink_metadata(&p).is_ok_and(|m| !m.file_type().is_symlink() && m.is_dir())
                 && p.file_name()
                     .and_then(|n| n.to_str())
                     .is_some_and(|n| n.starts_with("FULL_"))
