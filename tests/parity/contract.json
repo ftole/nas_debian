@@ -1411,6 +1411,7 @@
       "/api/notifications",
       "/api/notifications/ack",
       "/api/notifications/clear",
+      "/api/notifications/dismiss",
       "/api/security/status",
       "/api/services",
       "/api/services/manage",
@@ -1516,7 +1517,7 @@
     "layout_classes": 159,
     "app_ids": 491,
     "app_selectors": 46,
-    "app_endpoints": 96,
+    "app_endpoints": 97,
     "inline_handlers": 49
   }
 }
