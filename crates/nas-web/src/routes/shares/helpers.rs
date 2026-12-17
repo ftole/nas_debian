@@ -222,9 +222,11 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let base =
-            std::env::temp_dir().join(format!("nas-smb-stage-{}-{nanos}", std::process::id()));
-        let staged = write_exclusive_smb_stage(&base, "[global]\nworkgroup = WORKGROUP\n").unwrap();
+        let guard = crate::TestDirGuard(
+            std::env::temp_dir().join(format!("nas-smb-stage-{}-{nanos}", std::process::id())),
+        );
+        let staged =
+            write_exclusive_smb_stage(&guard.0, "[global]\nworkgroup = WORKGROUP\n").unwrap();
         assert_eq!(
             std::fs::read_to_string(&staged).unwrap(),
             "[global]\nworkgroup = WORKGROUP\n"
@@ -235,6 +237,5 @@ mod tests {
             let mode = std::fs::metadata(&staged).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode, 0o600);
         }
-        let _ = std::fs::remove_dir_all(&base);
     }
 }
