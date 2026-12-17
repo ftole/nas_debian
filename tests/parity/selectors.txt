@@ -108,6 +108,8 @@ btn-join-domain
 btn-logout
 btn-new-file
 btn-new-folder
+btn-notif-browser
+btn-notif-sound
 btn-notifications
 btn-pptx-next
 btn-pptx-prev
