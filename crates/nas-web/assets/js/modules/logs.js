@@ -220,17 +220,22 @@ function fallbackCopyText(text, count) {
 
 async function verifyAuditIntegrity() {
   try {
-    showToast('Verificando cadena criptográfica SHA-256 de auditoría...', 'info');
+    showToast('Comprobando la integridad de los registros...', 'info', { title: 'Auditoría' });
     const res = await apiFetch('/api/system/audit/verify');
     const data = res.data || res;
     if (data.valid) {
-      const hashShort = data.last_hash && data.last_hash !== '0' ? data.last_hash.substring(0, 16) + '...' : 'vacía';
-      showToast(`Auditoría íntegra: ${data.count} registros validados (Hash: ${hashShort})`, 'success', 6000);
+      showToast(`Registro íntegro: ${data.count} evento(s) verificados sin alteraciones.`, 'success', {
+        title: 'Auditoría verificada',
+        duration: 6000,
+      });
     } else {
-      showToast(`¡Alerta! Integridad de auditoría comprometida: ${data.error || 'Corrupción detectada'}`, 'error', 10000);
+      showToast('Se detectó una posible alteración o corte en el registro de auditoría.', 'error', {
+        title: 'Alerta de auditoría',
+        duration: 9000,
+      });
     }
-  } catch (e) {
-    showToast(`Error al verificar auditoría: ${e.message}`, 'error');
+  } catch (_e) {
+    // apiFetch ya mostró el aviso amigable correspondiente.
   }
 }
 
