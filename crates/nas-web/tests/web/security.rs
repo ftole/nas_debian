@@ -856,3 +856,49 @@ async fn admin_no_puede_modificar_grupos_maestros_ni_superadmin_en_users_groups(
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn operador_no_recibe_shell_html_en_paginas_admin_y_logout_audita() {
+    let dir = temp_dir("web_sec_pages_logout");
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("operador_web", &sha256_hex("Secreta123"), "operator")
+        .expect("op");
+
+    let auth = Auth::with_csrf_secret(db.clone(), 3600, false, [0x42u8; 32]);
+    let session = auth
+        .login("operador_web", "Secreta123", chrono::Utc::now().timestamp())
+        .expect("login")
+        .expect("sesion");
+    let cookie = format!("nas_session={session}");
+    let csrf = auth.csrf_for_session(&session);
+    let app = router(AppState::new(auth, paths_for(&dir), ServerRole::Arquivos));
+
+    for path in ["/storage", "/domain", "/updates", "/terminal", "/audit"] {
+        let resp = app.clone().oneshot(get(path, &cookie)).await.expect("resp");
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN, "path {path}");
+        let body = body_text(resp).await;
+        assert!(
+            !body.contains("<html"),
+            "no debe renderizar shell HTML en {path}"
+        );
+    }
+
+    let logout_req = Request::builder()
+        .method("POST")
+        .uri("/logout")
+        .header("cookie", &cookie)
+        .header("x-csrf-token", &csrf)
+        .body(Body::empty())
+        .expect("req");
+    let logout_resp = app.oneshot(logout_req).await.expect("logout");
+    assert!(logout_resp.status().is_redirection());
+    let entries = db.recent_audit(10).expect("audit");
+    assert!(
+        entries
+            .iter()
+            .any(|e| e.action == "logout" && e.result == "SUCCESS" && e.username == "operador_web"),
+        "logout debe auditarse: {entries:?}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
