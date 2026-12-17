@@ -222,6 +222,7 @@ pub async fn backup_run(
         .run_heavy_blocking(move || nas_engine::backup_control::run(&Runner::new(), &id))
         .await
         .unwrap_or_else(|_| Err("ejecución interrumpida".to_string()));
+    super::notifications::invalidate_notifications_cache(&state);
 
     match outcome {
         Ok(message) => {
