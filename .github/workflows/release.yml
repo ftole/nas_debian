@@ -61,7 +61,7 @@ jobs:
           bash -n install.sh
           find src scripts packaging -type f -name "*.sh" -print0 | xargs -0 shellcheck -x
           shellcheck -x install.sh packaging/nas-accounts packaging/nas-backup-manage packaging/nas-samba-apply packaging/nas-share-acl packaging/nas-share-dir packaging/nas-storage-apply packaging/nas-terminal
-          if grep -RIn --exclude-dir=legacy --exclude-dir=tests --include="*.py" --include="*.sh" --include="*.rs" "StrictHostKeyChecking=no" src install.sh scripts crates packaging \
+          if grep -RIn --exclude-dir=legacy --exclude-dir=tests --include="*.py" --include="*.sh" --include="*.rs" --include="*.bats" --include="*.conf" --include="*.yml" "StrictHostKeyChecking=no" src install.sh scripts crates packaging tests \
               || grep -FIn "StrictHostKeyChecking=no" packaging/nas-accounts packaging/nas-backup-manage packaging/nas-samba-apply packaging/nas-share-acl packaging/nas-share-dir packaging/nas-storage-apply packaging/nas-terminal; then
             echo "[-] Detectado StrictHostKeyChecking=no" >&2
             exit 1
