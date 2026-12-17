@@ -427,6 +427,7 @@ fn asset_version_stamp() -> String {
                 crate::assets::MODULE_FILES_JS,
                 crate::assets::MODULE_LOGS_JS,
                 crate::assets::MODULE_MISC_JS,
+                crate::assets::MODULE_NOTIFICATIONS_JS,
                 crate::assets::MODULE_SERVICES_JS,
                 crate::assets::MODULE_SHARES_JS,
                 crate::assets::MODULE_SYSTEM_JS,
