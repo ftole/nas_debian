@@ -214,12 +214,14 @@ macro_rules! admin_page_handler {
             user: AuthenticatedUser,
             headers: HeaderMap,
         ) -> Response {
-            let page = render_shell(&state, &headers, &user, $active).await;
-            if user.is_admin() {
-                page
-            } else {
-                (StatusCode::FORBIDDEN, page).into_response()
+            if !user.is_admin() {
+                return (
+                    StatusCode::FORBIDDEN,
+                    "Acceso denegado: permisos de administrador requeridos",
+                )
+                    .into_response();
             }
+            render_shell(&state, &headers, &user, $active).await
         }
     };
 }
@@ -267,12 +269,14 @@ pub async fn page_terminal(
     user: AuthenticatedUser,
     headers: HeaderMap,
 ) -> Response {
-    let page = render_shell(&state, &headers, &user, "terminal").await;
-    if user.is_superadmin() {
-        page
-    } else {
-        (StatusCode::FORBIDDEN, page).into_response()
+    if !user.is_superadmin() {
+        return (
+            StatusCode::FORBIDDEN,
+            "Acceso denegado: permisos de superadministrador requeridos",
+        )
+            .into_response();
     }
+    render_shell(&state, &headers, &user, "terminal").await
 }
 
 /// Vista de auditoría (solo administradores).
@@ -281,12 +285,14 @@ pub async fn page_audit(
     user: AuthenticatedUser,
     headers: HeaderMap,
 ) -> Response {
-    let page = render_shell(&state, &headers, &user, "logs").await;
-    if user.is_admin() {
-        page
-    } else {
-        (StatusCode::FORBIDDEN, page).into_response()
+    if !user.is_admin() {
+        return (
+            StatusCode::FORBIDDEN,
+            "Acceso denegado: permisos de administrador requeridos",
+        )
+            .into_response();
     }
+    render_shell(&state, &headers, &user, "logs").await
 }
 
 /// Módulos por dominio: backups.
