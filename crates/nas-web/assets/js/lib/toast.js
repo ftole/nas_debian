@@ -51,7 +51,7 @@ function showToast(message, type = 'info', options = {}) {
   titleEl.textContent = String(options.title || meta.title);
   const msgEl = document.createElement('div');
   msgEl.className = 'nas-toast-msg';
-  msgEl.textContent = (level === 'danger' && typeof cleanErrorMessage === 'function')
+  msgEl.textContent = ((level === 'danger' || level === 'warning') && typeof cleanErrorMessage === 'function')
     ? cleanErrorMessage(message)
     : String(message ?? '');
   body.appendChild(titleEl);
