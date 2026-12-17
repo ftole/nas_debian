@@ -713,7 +713,7 @@ async fn notificaciones_filtran_por_rol_y_persisten_ack_con_csrf() {
         .expect("resp");
     assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
 
-    // 2. Asset JS de notificaciones se sirve correctamente
+    // 2. Asset JS de notificaciones y tonos WAV estáticos se sirven correctamente
     let js_res = app
         .clone()
         .oneshot(get("/js/modules/notifications.js", &admin_cookie))
@@ -721,6 +721,36 @@ async fn notificaciones_filtran_por_rol_y_persisten_ack_con_csrf() {
         .expect("js");
     assert_eq!(js_res.status(), StatusCode::OK);
     assert!(body_text(js_res).await.contains("pollNotifications"));
+
+    for sound_uri in [
+        "/sounds/xp-info.wav",
+        "/sounds/xp-warning.wav",
+        "/sounds/xp-danger.wav",
+    ] {
+        let snd_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(sound_uri)
+                    .body(Body::empty())
+                    .expect("sound req"),
+            )
+            .await
+            .expect("sound");
+        assert_eq!(snd_res.status(), StatusCode::OK, "{sound_uri}");
+        assert_eq!(
+            snd_res
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok()),
+            Some("audio/wav")
+        );
+        let bytes = axum::body::to_bytes(snd_res.into_body(), 1024 * 1024)
+            .await
+            .expect("bytes");
+        assert!(bytes.starts_with(b"RIFF"));
+        assert_eq!(&bytes[8..12], b"WAVE");
+    }
 
     // 3. Operador ve el fallo de respaldo pero NO la alerta admin_only (system:backup_dedup_v2)
     let op_res = app
