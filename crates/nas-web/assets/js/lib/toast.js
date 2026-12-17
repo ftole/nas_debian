@@ -16,6 +16,7 @@ const TOAST_VIEW_LABELS = {
 };
 
 function showToast(message, type = 'info', options = {}) {
+  const opts = (typeof options === 'number') ? { duration: options } : (options || {});
   const container = document.getElementById('toast-container');
   if (!container) return;
 
@@ -48,7 +49,7 @@ function showToast(message, type = 'info', options = {}) {
   body.className = 'nas-toast-body';
   const titleEl = document.createElement('div');
   titleEl.className = 'nas-toast-title';
-  titleEl.textContent = String(options.title || meta.title);
+  titleEl.textContent = String(opts.title || meta.title);
   const msgEl = document.createElement('div');
   msgEl.className = 'nas-toast-msg';
   msgEl.textContent = ((level === 'danger' || level === 'warning') && typeof cleanErrorMessage === 'function')
@@ -57,10 +58,10 @@ function showToast(message, type = 'info', options = {}) {
   body.appendChild(titleEl);
   body.appendChild(msgEl);
 
-  if (options.view && typeof switchView === 'function' && TOAST_VIEW_LABELS[options.view]) {
+  if (opts.view && typeof switchView === 'function' && TOAST_VIEW_LABELS[opts.view]) {
     const actionEl = document.createElement('div');
     actionEl.className = 'nas-toast-action';
-    actionEl.textContent = `Ir a ${TOAST_VIEW_LABELS[options.view]} →`;
+    actionEl.textContent = `Ir a ${TOAST_VIEW_LABELS[opts.view]} →`;
     body.appendChild(actionEl);
   }
 
@@ -70,7 +71,7 @@ function showToast(message, type = 'info', options = {}) {
   closeBtn.setAttribute('aria-label', 'Cerrar notificación');
   closeBtn.textContent = '×';
 
-  const duration = Number(options.duration) > 0 ? Number(options.duration) : meta.duration;
+  const duration = Number(opts.duration) > 0 ? Number(opts.duration) : meta.duration;
   const progressEl = document.createElement('div');
   progressEl.className = 'nas-toast-progress';
   progressEl.style.animationDuration = `${duration}ms`;
@@ -108,10 +109,10 @@ function showToast(message, type = 'info', options = {}) {
     dismiss();
   });
 
-  if (options.view && typeof switchView === 'function') {
+  if (opts.view && typeof switchView === 'function') {
     toast.classList.add('is-clickable');
     toast.addEventListener('click', () => {
-      switchView(options.view);
+      switchView(opts.view);
       dismiss();
     });
   }
