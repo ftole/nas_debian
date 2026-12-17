@@ -12,6 +12,7 @@ let _notifPollInFlight = false;
 let _notifInitialized = false;
 let _seenFingerprints = new Set();
 let _notifAudioCtx = null;
+let _pendingSoundSeverity = null;
 
 function isNotificationSoundMuted() {
   try {
@@ -41,20 +42,31 @@ function saveSeenFingerprints() {
   } catch (_e) { }
 }
 
-function unlockNotificationAudio() {
+async function unlockNotificationAudio() {
   try {
     const AudioCtor = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtor) return;
+    if (!AudioCtor) return false;
     if (!_notifAudioCtx) {
       _notifAudioCtx = new AudioCtor();
     }
     if (_notifAudioCtx.state === 'suspended') {
-      _notifAudioCtx.resume().catch(() => { });
+      await _notifAudioCtx.resume();
+    }
+    if (_notifAudioCtx.state === 'running') {
+      document.removeEventListener('pointerdown', unlockNotificationAudio);
+      document.removeEventListener('keydown', unlockNotificationAudio);
+      if (_pendingSoundSeverity) {
+        const queued = _pendingSoundSeverity;
+        _pendingSoundSeverity = null;
+        await playNotificationSound(queued);
+      }
+      return true;
     }
   } catch (_e) { }
+  return false;
 }
 
-function playNotificationSound(severity) {
+async function playNotificationSound(severity) {
   if (isNotificationSoundMuted()) return;
   try {
     const AudioCtor = window.AudioContext || window.webkitAudioContext;
@@ -63,28 +75,35 @@ function playNotificationSound(severity) {
       _notifAudioCtx = new AudioCtor();
     }
     if (_notifAudioCtx.state !== 'running') {
-      _notifAudioCtx.resume().catch(() => { });
-      if (_notifAudioCtx.state !== 'running') return;
+      try {
+        await _notifAudioCtx.resume();
+      } catch (_e) { }
+    }
+    if (_notifAudioCtx.state !== 'running') {
+      _pendingSoundSeverity = severity || 'info';
+      return;
     }
 
     const tones = severity === 'danger'
-      ? [880, 660]
-      : (severity === 'warning' ? [587, 740] : [523, 659]);
+      ? [880, 660, 880]
+      : (severity === 'warning' ? [587, 740, 880] : [523, 659]);
+    const stepSecs = severity === 'danger' ? 0.15 : 0.13;
+    const peakGain = severity === 'danger' ? 0.24 : 0.20;
     const now = _notifAudioCtx.currentTime;
 
     tones.forEach((freq, idx) => {
       const osc = _notifAudioCtx.createOscillator();
       const gain = _notifAudioCtx.createGain();
-      const start = now + idx * 0.14;
-      osc.type = 'sine';
+      const start = now + idx * stepSecs;
+      osc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, start);
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.11, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.12);
+      gain.gain.exponentialRampToValueAtTime(peakGain, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + stepSecs);
       osc.connect(gain);
       gain.connect(_notifAudioCtx.destination);
       osc.start(start);
-      osc.stop(start + 0.13);
+      osc.stop(start + stepSecs + 0.01);
     });
   } catch (_e) { }
 }
@@ -117,16 +136,31 @@ function updateNotificationControlsUi() {
   }
 }
 
-function toggleNotificationSound() {
-  unlockNotificationAudio();
+async function toggleNotificationSound() {
+  await unlockNotificationAudio();
   const next = !isNotificationSoundMuted();
   try {
     localStorage.setItem(NOTIF_MUTED_STORAGE_KEY, next ? '1' : '0');
   } catch (_e) { }
   updateNotificationControlsUi();
   if (!next) {
-    playNotificationSound('info');
+    await playNotificationSound('info');
   }
+}
+
+async function testNotificationAlert() {
+  await unlockNotificationAudio();
+  const sample = {
+    id: 'nas:test:alert',
+    title: 'Prueba de notificación',
+    message: 'El audio, los avisos flotantes y el push del panel están funcionando.',
+    view: 'dashboard',
+    severity: 'warning',
+    fingerprint: 'test-' + Date.now(),
+  };
+  showToast(sample.message, 'warning', { title: sample.title, view: sample.view });
+  await playNotificationSound(sample.severity);
+  triggerBrowserPush(sample, false);
 }
 
 async function requestBrowserNotifications() {
@@ -441,18 +475,20 @@ async function pollNotifications() {
     saveSeenFingerprints();
     renderSystemNotifications();
 
-    if (!_notifInitialized) {
-      _notifInitialized = true;
-      return;
-    }
+    const wasInitialized = _notifInitialized;
+    _notifInitialized = true;
 
     if (incomingNew.length > 0) {
       incomingNew.slice(0, 3).forEach(n => {
-        showToast(`${n.title}: ${n.message}`, notifToastType(n.severity));
-        triggerBrowserPush(n, true);
+        showToast(n.message, notifToastType(n.severity), { title: n.title, view: n.view });
+        if (wasInitialized) {
+          triggerBrowserPush(n, true);
+        }
       });
       if (incomingNew.length > 3) {
-        showToast(`Y ${incomingNew.length - 3} notificación(es) nueva(s) más en la campanita.`, 'info');
+        showToast(`Y ${incomingNew.length - 3} notificación(es) nueva(s) más en la campanita.`, 'info', {
+          title: 'Centro de notificaciones',
+        });
       }
       playNotificationSound(highestSeverity(incomingNew));
     }
@@ -475,8 +511,8 @@ function initSystemNotifications() {
   updateNotificationControlsUi();
   renderSystemNotifications();
 
-  document.addEventListener('pointerdown', unlockNotificationAudio, { once: true });
-  document.addEventListener('keydown', unlockNotificationAudio, { once: true });
+  document.addEventListener('pointerdown', unlockNotificationAudio);
+  document.addEventListener('keydown', unlockNotificationAudio);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       pollNotifications();
