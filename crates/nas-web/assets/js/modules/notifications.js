@@ -230,16 +230,33 @@ function renderSystemNotifications() {
         const opacity = n.acked ? '0.58' : '1';
         const stateTag = n.acked ? 'Leída' : 'Nueva';
         const timeText = n.time || formatNotifTime(n.ts);
+        const safeId = escapeHtml(n.id);
+        const safeFp = escapeHtml(n.fingerprint || '');
+        const ackBtn = n.acked ? '' : `
+          <button type="button" class="btn btn-secondary btn-xs"
+                  data-notif-id="${safeId}" data-notif-fp="${safeFp}"
+                  onclick="event.stopPropagation(); ackNotification(this.dataset.notifId, this.dataset.notifFp)"
+                  title="Marcar como leída"
+                  style="padding:1px 6px; font-size:11px; line-height:1.2;">✓</button>
+        `;
         return `
           <div role="button" tabindex="0"
-               data-notif-id="${escapeHtml(n.id)}"
-               data-notif-fp="${escapeHtml(n.fingerprint || '')}"
+               data-notif-id="${safeId}"
+               data-notif-fp="${safeFp}"
                data-notif-view="${escapeHtml(n.view || '')}"
                onclick="openNotificationItem(this.dataset.notifId, this.dataset.notifFp, this.dataset.notifView)"
                style="cursor:pointer; opacity:${opacity}; border-left:3px solid ${typeColor}; padding:7px 9px; background:rgba(255,255,255,0.03); border-radius:4px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
               <strong style="color:var(--text-primary); font-size:12px;">${escapeHtml(n.title)}</strong>
-              <span style="font-size:10px; color:var(--text-muted); white-space:nowrap;">${escapeHtml(stateTag)} · ${escapeHtml(timeText)}</span>
+              <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+                <span style="font-size:10px; color:var(--text-muted); white-space:nowrap;">${escapeHtml(stateTag)} · ${escapeHtml(timeText)}</span>
+                ${ackBtn}
+                <button type="button" class="btn btn-secondary btn-xs"
+                        data-notif-id="${safeId}" data-notif-fp="${safeFp}"
+                        onclick="event.stopPropagation(); dismissNotification(this.dataset.notifId, this.dataset.notifFp)"
+                        title="Eliminar de la lista"
+                        style="padding:1px 6px; font-size:11px; line-height:1.2; color:var(--accent-danger);">×</button>
+              </div>
             </div>
             <div style="font-size:11px; margin-top:3px; color:var(--text-secondary);">${escapeHtml(n.message)}</div>
           </div>
@@ -290,19 +307,30 @@ function renderSystemBanners() {
   }).join('');
 }
 
-async function ackNotification(id, fingerprint) {
-  if (!id) return;
-  _localNotifications = _localNotifications.filter(n => n.id !== id);
-  _systemNotifications = _systemNotifications.map(n => (n.id === id ? { ...n, acked: true } : n));
-  renderSystemNotifications();
-
-  if (!fingerprint || id.startsWith('notif_')) return;
+async function persistNotificationAction(endpoint, id, fingerprint) {
+  if (!fingerprint || String(id).startsWith('notif_')) return;
   try {
-    await apiFetch('/api/notifications/ack', {
+    await apiFetch(endpoint, {
       method: 'POST',
       body: JSON.stringify({ id, fingerprint }),
     });
   } catch (_e) { }
+}
+
+async function ackNotification(id, fingerprint) {
+  if (!id) return;
+  _localNotifications = _localNotifications.map(n => (n.id === id ? { ...n, acked: true } : n));
+  _systemNotifications = _systemNotifications.map(n => (n.id === id ? { ...n, acked: true } : n));
+  renderSystemNotifications();
+  await persistNotificationAction('/api/notifications/ack', id, fingerprint);
+}
+
+async function dismissNotification(id, fingerprint) {
+  if (!id) return;
+  _localNotifications = _localNotifications.filter(n => n.id !== id);
+  _systemNotifications = _systemNotifications.filter(n => n.id !== id);
+  renderSystemNotifications();
+  await persistNotificationAction('/api/notifications/dismiss', id, fingerprint);
 }
 
 function openNotificationItem(id, fingerprint, view) {
@@ -329,10 +357,14 @@ function toggleNotificationsDrawer() {
   }
 }
 
-async function clearNotifications() {
+async function clearNotifications(dismiss = false) {
   unlockNotificationAudio();
   _localNotifications = [];
-  _systemNotifications = _systemNotifications.map(n => ({ ...n, acked: true }));
+  if (dismiss) {
+    _systemNotifications = [];
+  } else {
+    _systemNotifications = _systemNotifications.map(n => ({ ...n, acked: true }));
+  }
   try {
     localStorage.removeItem('nas_system_notifications');
   } catch (_e) { }
@@ -341,7 +373,7 @@ async function clearNotifications() {
   try {
     await apiFetch('/api/notifications/clear', {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify({ dismiss: Boolean(dismiss) }),
     });
   } catch (_e) { }
 }
@@ -394,15 +426,17 @@ async function pollNotifications() {
       : [];
 
     const incomingNew = [];
+    const nextSeen = new Set();
     list.forEach(item => {
       if (item.fingerprint && !item.acked && !_seenFingerprints.has(item.fingerprint)) {
         incomingNew.push(item);
       }
       if (item.fingerprint) {
-        _seenFingerprints.add(item.fingerprint);
+        nextSeen.add(item.fingerprint);
       }
     });
 
+    _seenFingerprints = nextSeen;
     _systemNotifications = list;
     saveSeenFingerprints();
     renderSystemNotifications();
