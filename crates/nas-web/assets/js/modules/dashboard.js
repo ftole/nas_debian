@@ -32,7 +32,7 @@ async function refreshDashboardMetrics() {
       }
       const ramVal = document.getElementById('kpi-ram-val');
       const ramBar = document.getElementById('kpi-ram-bar');
-      if (ramVal) ramVal.innerHTML = `${d.system.ram_used_gb} GB <small style="font-size:12px; color:var(--text-secondary);">/ ${d.system.ram_total_gb} GB</small>`;
+      if (ramVal) ramVal.innerHTML = `${escapeHtml(String(d.system.ram_used_gb))} GB <small style="font-size:12px; color:var(--text-secondary);">/ ${escapeHtml(String(d.system.ram_total_gb))} GB</small>`;
       if (ramBar) ramBar.style.width = `${d.system.ram_usage_pct}%`;
       const cpuText = document.getElementById('kpi-cpu-text');
       if (cpuText) {
@@ -50,7 +50,7 @@ async function refreshDashboardMetrics() {
       const sAlertText = document.getElementById('kpi-storage-alert-text');
       const sCard = document.getElementById('kpi-card-storage');
 
-      if (sVal) sVal.innerHTML = `${d.storage.used_gb} GB <small style="font-size:12px; color:var(--text-secondary);">/ ${d.storage.total_gb} GB</small>`;
+      if (sVal) sVal.innerHTML = `${escapeHtml(String(d.storage.used_gb))} GB <small style="font-size:12px; color:var(--text-secondary);">/ ${escapeHtml(String(d.storage.total_gb))} GB</small>`;
       const pct = Number(d.storage.usage_percent || 0);
       if (sBar) {
         sBar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
@@ -143,7 +143,8 @@ async function loadDashboardActivity() {
     feed.innerHTML = logs.map(l => {
       const label = l.action_label || l.event_label || l.action || l.event || l.unit || 'Evento';
       const detail = l.message || (l.target ? `${l.target}` : '');
-      const badge = l.badge || 'blue';
+      const rawBadge = String(l.badge || 'blue');
+      const badge = ['ok', 'warn', 'err', 'blue', 'gray'].includes(rawBadge) ? rawBadge : 'blue';
       const tsShort = (l.timestamp || '').substring(11, 19) || l.timestamp || '';
       return `
         <div style="font-size:12px; border-bottom:1px solid var(--border-color); padding:4px 0; display:flex; justify-content:space-between; align-items:center; gap:8px;">
