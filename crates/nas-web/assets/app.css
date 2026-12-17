@@ -1312,7 +1312,8 @@ code, kbd, pre, samp {
 }
 .preview-spreadsheet-scroll table {
   border-collapse: collapse;
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--text-primary);
@@ -1322,7 +1323,10 @@ code, kbd, pre, samp {
   border: 1px solid var(--border-color);
   padding: 6px 12px;
   text-align: left;
-  white-space: nowrap;
+  max-width: 340px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  vertical-align: top;
 }
 .preview-spreadsheet-scroll th {
   background: var(--bg-subtle);
@@ -1339,27 +1343,24 @@ code, kbd, pre, samp {
 
 /* Word (.docx) */
 .preview-docx-wrap {
-  background: rgba(0, 0, 0, 0.35);
+  background: #3b4252;
 }
 .preview-docx-scroll {
-  overflow-y: auto;
+  overflow: hidden;
   flex: 1;
-  padding: 24px 16px;
+  padding: 0;
   display: flex;
-  justify-content: center;
 }
 .preview-docx-content {
-  max-width: 840px;
   width: 100%;
-  background: #ffffff;
-  color: #0f172a;
-  padding: 52px 60px;
-  border-radius: var(--radius-sm);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  line-height: 1.65;
-  font-size: 14px;
-  min-height: 480px;
+  max-width: 100%;
+  flex: 1;
+  display: flex;
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  min-height: 70vh;
   box-sizing: border-box;
 }
 .preview-docx-content * {
