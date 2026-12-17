@@ -571,7 +571,23 @@ impl FileRoot {
 mod tests {
     use super::{sanitize_filename, FileRoot};
 
-    fn unique_root(tag: &str) -> FileRoot {
+    struct TestFileRoot(FileRoot);
+
+    impl std::ops::Deref for TestFileRoot {
+        type Target = FileRoot;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for TestFileRoot {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.0.root());
+        }
+    }
+
+    fn unique_root(tag: &str) -> TestFileRoot {
         let dir = std::env::temp_dir().join(format!(
             "nas-files-{tag}-{}-{}",
             std::process::id(),
@@ -580,7 +596,7 @@ mod tests {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ));
-        FileRoot::new(dir).expect("root")
+        TestFileRoot(FileRoot::new(dir).expect("root"))
     }
 
     #[test]
