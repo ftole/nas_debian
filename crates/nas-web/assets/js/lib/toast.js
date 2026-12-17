@@ -6,16 +6,25 @@ function normalizeToastLevel(type) {
   return 'info';
 }
 
+const TOAST_VIEW_LABELS = {
+  dashboard: 'Resumen',
+  services: 'Servicios',
+  backups: 'Respaldos',
+  storage: 'Almacenamiento',
+  logs: 'Bitácoras',
+  files: 'Archivos',
+};
+
 function showToast(message, type = 'info', options = {}) {
   const container = document.getElementById('toast-container');
   if (!container) return;
 
   const level = normalizeToastLevel(type);
   const meta = {
-    danger: { icon: '#icon-x-circle', title: 'Error', duration: 6500 },
-    warning: { icon: '#icon-alert-triangle', title: 'Advertencia', duration: 6000 },
-    success: { icon: '#icon-check-circle', title: 'Completado', duration: 4200 },
-    info: { icon: '#icon-info', title: 'Aviso', duration: 4800 },
+    danger: { icon: '#icon-x-circle', title: 'Atención requerida', duration: 6800 },
+    warning: { icon: '#icon-alert-triangle', title: 'Aviso importante', duration: 6000 },
+    success: { icon: '#icon-check-circle', title: 'Listo', duration: 4200 },
+    info: { icon: '#icon-info', title: 'Información', duration: 4800 },
   }[level];
 
   while (container.children.length >= 4 && container.firstElementChild) {
@@ -48,11 +57,23 @@ function showToast(message, type = 'info', options = {}) {
   body.appendChild(titleEl);
   body.appendChild(msgEl);
 
+  if (options.view && typeof switchView === 'function' && TOAST_VIEW_LABELS[options.view]) {
+    const actionEl = document.createElement('div');
+    actionEl.className = 'nas-toast-action';
+    actionEl.textContent = `Ir a ${TOAST_VIEW_LABELS[options.view]} →`;
+    body.appendChild(actionEl);
+  }
+
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'nas-toast-close';
   closeBtn.setAttribute('aria-label', 'Cerrar notificación');
   closeBtn.textContent = '×';
+
+  const duration = Number(options.duration) > 0 ? Number(options.duration) : meta.duration;
+  const progressEl = document.createElement('div');
+  progressEl.className = 'nas-toast-progress';
+  progressEl.style.animationDuration = `${duration}ms`;
 
   let closed = false;
   let timerId = null;
@@ -64,7 +85,6 @@ function showToast(message, type = 'info', options = {}) {
     setTimeout(() => toast.remove(), 220);
   };
 
-  const duration = Number(options.duration) > 0 ? Number(options.duration) : meta.duration;
   const startTimer = () => {
     if (timerId) clearTimeout(timerId);
     timerId = setTimeout(dismiss, duration);
@@ -74,9 +94,13 @@ function showToast(message, type = 'info', options = {}) {
       clearTimeout(timerId);
       timerId = null;
     }
+    progressEl.style.animationPlayState = 'paused';
   });
   toast.addEventListener('mouseleave', () => {
-    if (!closed) startTimer();
+    if (!closed) {
+      progressEl.style.animationPlayState = 'running';
+      startTimer();
+    }
   });
 
   closeBtn.addEventListener('click', (e) => {
@@ -95,6 +119,7 @@ function showToast(message, type = 'info', options = {}) {
   toast.appendChild(iconWrap);
   toast.appendChild(body);
   toast.appendChild(closeBtn);
+  toast.appendChild(progressEl);
   container.appendChild(toast);
 
   requestAnimationFrame(() => toast.classList.add('is-visible'));
