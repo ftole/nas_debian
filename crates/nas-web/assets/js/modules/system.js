@@ -504,11 +504,11 @@ async function startSystemUpdate() {
       spinner.style.display = 'none';
     }
     if (stepLabel) {
-      stepLabel.innerHTML = `<span style="color:#ef4444;">✘ Error: ${escapeHtml(e.message)}</span>`;
+      stepLabel.innerHTML = `<span style="color:#ef4444;">✘ ${escapeHtml(cleanErrorMessage(e.message))}</span>`;
     }
     if (log) {
       log.style.display = 'block';
-      log.textContent = e.message;
+      log.textContent = cleanErrorMessage(e.message);
     }
     if (footer) {
       footer.innerHTML = `
@@ -516,6 +516,5 @@ async function startSystemUpdate() {
         <button type="button" class="btn btn-primary" onclick="startSystemUpdate()">Reintentar</button>
       `;
     }
-    showToast('Error al actualizar el sistema: ' + e.message, 'error');
   }
 }
