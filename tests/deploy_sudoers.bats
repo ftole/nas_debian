@@ -26,6 +26,9 @@ _validar_sudoers_con_visudo() {
         rm -f "$tmp"
         skip "visudo en este runner no fue compilado con soporte para expresiones regulares"
     fi
+    if [ "$res" -ne 0 ]; then
+        echo "# visudo ($res): $out"
+    fi
     [ "$res" -eq 0 ]
 }
 
@@ -191,6 +194,8 @@ _validar_sudoers_con_visudo() {
     [ -s "$tmp" ]
 
     run grep -Eq '(--version \*|realm (discover|join|leave --remove --user) \*)' "$tmp"
+    [ "$status" -ne 0 ]
+    run grep -Eq '\[[^]]*,[^]]*\]' "$tmp"
     [ "$status" -ne 0 ]
 
     if ! command -v visudo >/dev/null 2>&1; then
