@@ -323,6 +323,16 @@ async fn security_headers(request: Request, next: Next) -> Response {
 }
 
 #[cfg(test)]
+pub(crate) struct TestDirGuard(pub std::path::PathBuf);
+
+#[cfg(test)]
+impl Drop for TestDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use nas_core::SystemResources;
@@ -330,7 +340,10 @@ mod tests {
 
     #[tokio::test]
     async fn run_heavy_blocking_serializa_bajo_presion_critica() {
-        let dir = std::env::temp_dir().join(format!("nas-web-heavy-{}", std::process::id()));
+        let guard = TestDirGuard(
+            std::env::temp_dir().join(format!("nas-web-heavy-{}", std::process::id())),
+        );
+        let dir = guard.0.clone();
         let _ = std::fs::create_dir_all(&dir);
         let db = Db::in_memory().expect("db");
         let auth = Auth::new(db, 3600, false);
