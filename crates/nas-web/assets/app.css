@@ -125,6 +125,13 @@
 
   --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
   --modal-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
+  --glass-bg: rgba(15, 23, 42, 0.62);
+  --glass-bg-elevated: rgba(19, 29, 53, 0.80);
+  --glass-bg-header: rgba(11, 17, 32, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-highlight: rgba(255, 255, 255, 0.08);
+  --bg-ambient-1: rgba(59, 130, 246, 0.17);
+  --bg-ambient-2: rgba(14, 165, 233, 0.11);
 }
 
 /* ============================================================================
@@ -207,6 +214,13 @@
 
   --card-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
   --modal-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+  --glass-bg: rgba(255, 255, 255, 0.68);
+  --glass-bg-elevated: rgba(255, 255, 255, 0.84);
+  --glass-bg-header: rgba(255, 255, 255, 0.76);
+  --glass-border: rgba(15, 23, 42, 0.09);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --bg-ambient-1: rgba(37, 99, 235, 0.10);
+  --bg-ambient-2: rgba(16, 185, 129, 0.07);
 }
 
 /* ==============================================================================
@@ -222,6 +236,10 @@ html, body {
   height: 100%;
   font-family: var(--font-sans);
   background-color: var(--bg-body);
+  background-image:
+    radial-gradient(920px circle at 12% 8%, var(--bg-ambient-1), transparent 58%),
+    radial-gradient(820px circle at 88% 92%, var(--bg-ambient-2), transparent 58%);
+  background-attachment: fixed;
   color: var(--text-main);
   line-height: var(--line-height-base);
   font-size: var(--font-size-base);
@@ -2194,6 +2212,49 @@ code, kbd, pre, samp {
 .nas-toast-danger .nas-toast-progress { background: var(--accent-danger); }
 .nas-toast-info .nas-toast-icon { background: rgba(59, 130, 246, 0.15); color: var(--accent-info); }
 .nas-toast-info .nas-toast-progress { background: var(--accent-info); }
+
+.notifications-drawer {
+  background: var(--bg-surface);
+}
+
+/* ==============================================================================
+ * Tema Glassmorfismo (100% CSS Offline con degradación segura)
+ * ============================================================================== */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .masthead,
+  .sidebar {
+    background-color: var(--glass-bg-header);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+  }
+
+  .panel-card,
+  .kpi-card {
+    background-color: var(--glass-bg);
+    border-color: var(--glass-border);
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    box-shadow: var(--card-shadow), inset 0 1px 0 var(--glass-highlight);
+  }
+
+  .panel-card-head {
+    background-color: rgba(255, 255, 255, 0.02);
+  }
+
+  [data-theme="light"] .panel-card-head {
+    background-color: rgba(255, 255, 255, 0.42);
+  }
+
+  .modal-dialog,
+  .notifications-drawer,
+  .nas-toast {
+    background-color: var(--glass-bg-elevated);
+    border-color: var(--glass-border);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: var(--modal-shadow), inset 0 1px 0 var(--glass-highlight);
+  }
+}
 
 .info-row {
   display: flex;
