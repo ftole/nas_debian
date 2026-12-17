@@ -67,13 +67,21 @@ pub struct NotificationsQuery {
     pub unread_only: Option<bool>,
 }
 
-/// Cuerpo para marcar una notificación concreta como leída (`POST /api/notifications/ack`).
+/// Cuerpo para marcar o descartar una notificación concreta (`POST /api/notifications/ack` o `dismiss`).
 #[derive(Debug, Deserialize)]
 pub struct AckNotificationBody {
     /// Identificador estable de la notificación.
     pub id: String,
     /// Huella asociada al estado reconocido.
     pub fingerprint: String,
+}
+
+/// Opciones para marcar como leídas o limpiar todas las notificaciones visibles (`POST /api/notifications/clear`).
+#[derive(Debug, Deserialize, Default)]
+pub struct ClearNotificationsBody {
+    /// Si es `true`, también oculta/descarta las alertas actuales de la lista visible.
+    #[serde(default)]
+    pub dismiss: bool,
 }
 
 fn build_fingerprint(parts: &[&str]) -> String {
@@ -473,8 +481,15 @@ pub async fn notifications(
         Err(_) => return server_error("consulta de notificaciones interrumpida"),
     };
 
-    let acks: HashMap<String, String> = match state
-        .run_db(move |db| db.list_notification_acks(&username))
+    let active_pairs: Vec<(String, String)> = raw
+        .iter()
+        .map(|n| (n.id.clone(), n.fingerprint.clone()))
+        .collect();
+    let states: HashMap<String, (String, bool)> = match state
+        .run_db(move |db| {
+            let _ = db.prune_resolved_notification_acks(&username, &active_pairs);
+            db.list_notification_states(&username)
+        })
         .await
     {
         Ok(map) => map,
@@ -486,8 +501,15 @@ pub async fn notifications(
         .into_iter()
         .filter(|n| is_admin || !n.admin_only)
         .filter(|n| query.since.map_or(true, |s| n.ts >= s))
+        .filter(|n| {
+            !states
+                .get(&n.id)
+                .is_some_and(|(fp, dismissed)| *dismissed && fp == &n.fingerprint)
+        })
         .map(|mut n| {
-            n.acked = acks.get(&n.id).is_some_and(|fp| fp == &n.fingerprint);
+            n.acked = states
+                .get(&n.id)
+                .is_some_and(|(fp, _)| fp == &n.fingerprint);
             n
         })
         .filter(|n| !only_unread || !n.acked)
@@ -519,12 +541,14 @@ pub async fn notifications(
     .into_response()
 }
 
-/// Marca una notificación específica como reconocida/leída para el usuario en sesión.
-pub async fn notifications_ack(
+async fn persist_single_notification_state(
     user: AuthenticatedUser,
-    State(state): State<AppState>,
+    state: AppState,
     headers: HeaderMap,
-    axum::Json(body): axum::Json<AckNotificationBody>,
+    body: AckNotificationBody,
+    dismissed: bool,
+    audit_action: &'static str,
+    ok_msg: &'static str,
 ) -> Response {
     let id = body.id.trim().to_string();
     let fp = body.fingerprint.trim().to_string();
@@ -545,7 +569,7 @@ pub async fn notifications_ack(
     let now = chrono::Utc::now().timestamp();
 
     match state
-        .run_db(move |db| db.ack_notification(&username_db, &id_db, &fp_db, now))
+        .run_db(move |db| db.set_notification_state(&username_db, &id_db, &fp_db, dismissed, now))
         .await
     {
         Ok(()) => {
@@ -553,23 +577,20 @@ pub async fn notifications_ack(
                 &state,
                 &headers,
                 &username,
-                "notifications_ack",
+                audit_action,
                 &id,
                 "SUCCESS",
                 "",
             )
             .await;
-            axum::Json(ApiResponse::<serde_json::Value>::ok_empty(
-                "Notificación marcada como leída",
-            ))
-            .into_response()
+            axum::Json(ApiResponse::<serde_json::Value>::ok_empty(ok_msg)).into_response()
         }
         Err(err) => {
             audit_ip(
                 &state,
                 &headers,
                 &username,
-                "notifications_ack",
+                audit_action,
                 &id,
                 "FAILED",
                 &err.to_string(),
@@ -580,12 +601,52 @@ pub async fn notifications_ack(
     }
 }
 
-/// Marca todas las notificaciones activas visibles para el usuario como leídas.
+/// Marca una notificación específica como reconocida/leída para el usuario en sesión.
+pub async fn notifications_ack(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    axum::Json(body): axum::Json<AckNotificationBody>,
+) -> Response {
+    persist_single_notification_state(
+        user,
+        state,
+        headers,
+        body,
+        false,
+        "notifications_ack",
+        "Notificación marcada como leída",
+    )
+    .await
+}
+
+/// Descarta/elimina una notificación concreta de la lista visible del usuario.
+pub async fn notifications_dismiss(
+    user: AuthenticatedUser,
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    axum::Json(body): axum::Json<AckNotificationBody>,
+) -> Response {
+    persist_single_notification_state(
+        user,
+        state,
+        headers,
+        body,
+        true,
+        "notifications_dismiss",
+        "Notificación eliminada de la lista",
+    )
+    .await
+}
+
+/// Marca como leídas o descarta todas las notificaciones activas visibles para el usuario.
 pub async fn notifications_clear(
     user: AuthenticatedUser,
     State(state): State<AppState>,
     headers: HeaderMap,
+    body: Option<axum::Json<ClearNotificationsBody>>,
 ) -> Response {
+    let dismiss = body.is_some_and(|b| b.0.dismiss);
     let is_admin = user.is_admin();
     let username = user.username().to_string();
 
@@ -607,10 +668,20 @@ pub async fn notifications_clear(
     let username_db = username.clone();
     let now = chrono::Utc::now().timestamp();
     match state
-        .run_db(move |db| db.ack_notifications_batch(&username_db, &pairs, now))
+        .run_db(move |db| db.set_notifications_batch(&username_db, &pairs, dismiss, now))
         .await
     {
         Ok(count) => {
+            let detail = if dismiss {
+                format!("{count} notificaciones descartadas")
+            } else {
+                format!("{count} notificaciones reconocidas")
+            };
+            let msg = if dismiss {
+                "Notificaciones eliminadas de la lista"
+            } else {
+                "Notificaciones marcadas como leídas"
+            };
             audit_ip(
                 &state,
                 &headers,
@@ -618,12 +689,12 @@ pub async fn notifications_clear(
                 "notifications_clear",
                 "all",
                 "SUCCESS",
-                &format!("{count} notificaciones reconocidas"),
+                &detail,
             )
             .await;
             axum::Json(ApiResponse::ok(
-                serde_json::json!({ "acked": count }),
-                "Notificaciones marcadas como leídas",
+                serde_json::json!({ "acked": count, "dismissed": dismiss }),
+                msg,
             ))
             .into_response()
         }
@@ -648,6 +719,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/notifications", get(notifications))
         .route("/api/notifications/ack", post(notifications_ack))
+        .route("/api/notifications/dismiss", post(notifications_dismiss))
         .route("/api/notifications/clear", post(notifications_clear))
 }
 
