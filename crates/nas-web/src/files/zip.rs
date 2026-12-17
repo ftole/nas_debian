@@ -468,7 +468,23 @@ fn human_bytes_lossy(bytes: u64) -> String {
 mod ziptests {
     use super::FileRoot;
 
-    fn root(tag: &str) -> FileRoot {
+    struct TestFileRoot(FileRoot);
+
+    impl std::ops::Deref for TestFileRoot {
+        type Target = FileRoot;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for TestFileRoot {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.0.root());
+        }
+    }
+
+    fn root(tag: &str) -> TestFileRoot {
         let dir = std::env::temp_dir().join(format!(
             "nas-zip-{tag}-{}-{}",
             std::process::id(),
@@ -477,7 +493,7 @@ mod ziptests {
                 .map(|d| d.as_nanos())
                 .unwrap_or(0)
         ));
-        FileRoot::new(dir).expect("root")
+        TestFileRoot(FileRoot::new(dir).expect("root"))
     }
 
     #[test]
