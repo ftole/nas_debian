@@ -596,7 +596,7 @@ mod tests {
             ]
         );
         let install_sh = include_str!("../../../../../packaging/install.sh");
-        let pattern = "/usr/bin/systemd-run --no-block --collect --unit=nas-system-rollback /usr/local/bin/nas --json update rollback --root /opt/nas_debian --yes --version ^v?[0-9]+[.][0-9]+[.][0-9]+$";
+        let pattern = r"/usr/bin/systemd-run ^--no-block\ --collect\ --unit=nas-system-rollback\ /usr/local/bin/nas\ --json\ update\ rollback\ --root\ /opt/nas_debian\ --yes\ --version\ v?[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z]+)?$";
         assert!(
             install_sh.contains(pattern),
             "la regla sudoers de packaging/install.sh debe autorizar rollback semver acotado: {pattern}"
