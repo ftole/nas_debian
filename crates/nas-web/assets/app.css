@@ -2190,6 +2190,9 @@ code, kbd, pre, samp {
   .masthead .mobile-toggle {
     display: none;
   }
+  .sidebar-backdrop.active {
+    display: none;
+  }
 }
 
 @media (max-width: 600px) {
