@@ -47,6 +47,7 @@
 /api/notifications
 /api/notifications/ack
 /api/notifications/clear
+/api/notifications/dismiss
 /api/security/status
 /api/services
 /api/services/manage
