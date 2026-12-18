@@ -7,6 +7,8 @@ let _backupLoadInFlight = false;
 let _backupsData = [];
 let _permanentBackupsData = [];
 let _backupSearchQuery = '';
+let _prevPermMigrationStates = {};
+let _pendingPermMigrate = null;
 
 function filterBackups(val) {
   _backupSearchQuery = typeof val === 'string' ? val : (document.getElementById('backups-search-input')?.value || '');
@@ -63,6 +65,15 @@ function renderBackupsTable() {
           : (isErr ? 'Error · Reintentar' : 'Pendiente')));
 
     const taskSize = t.full_size_formatted || t.size_formatted || t.task_size_formatted || '0 B';
+    const mig = t.perm_migration;
+    let migBadge = '';
+    if (mig && mig.state === 'running') {
+      const done = Number(mig.completed_items || 0);
+      const tot = Number(mig.total_items || 0);
+      migBadge = `<div style="margin-top:4px;"><span class="badge badge-blue" title="${escapeHtml(mig.message || '')}">Migrando permanentes (${done}/${tot})...</span></div>`;
+    } else if (mig && mig.state === 'failed') {
+      migBadge = `<div style="margin-top:4px;"><span class="badge badge-err" title="${escapeHtml(mig.message || '')}">Error en migración</span></div>`;
+    }
     const diskUsage = (t.disk_usage_formatted && t.disk_usage_formatted !== '0 B' && t.disk_usage_formatted !== 'Calculando...')
       ? `Ocupación en disco: ${escapeHtml(t.disk_usage_formatted)}`
       : null;
@@ -72,7 +83,7 @@ function renderBackupsTable() {
 
     return `
     <tr>
-      <td><strong>${escapeHtml(t.id)}</strong></td>
+      <td><strong>${escapeHtml(t.id)}</strong>${migBadge}</td>
       <td><span class="tag-pill">${escapeHtml(t.protocol)}</span></td>
       <td><code>${escapeHtml(t.source || t.destination || 'N/A')}</code></td>
       <td>${escapeHtml(t.cron_desc)}</td>
@@ -129,12 +140,25 @@ async function loadBackups() {
   try {
     const res = await apiFetch('/api/backups');
     const tasks = res.data || [];
+    for (const t of tasks) {
+      const m = t.perm_migration;
+      if (m && _prevPermMigrationStates[t.id] === 'running' && m.state !== 'running') {
+        showToast(
+          m.message || `Migración permanente de «${t.id}» finalizada.`,
+          m.state === 'completed' ? (m.skipped_conflicts > 0 ? 'warning' : 'success') : 'error',
+          { title: 'Respaldos permanentes' }
+        );
+        if (typeof loadPermanentBackups === 'function') loadPermanentBackups();
+        if (typeof pollSystemNotifications === 'function') pollSystemNotifications();
+      }
+      if (m) _prevPermMigrationStates[t.id] = m.state;
+    }
     _backupsData = tasks;
     _backupPollFailures = 0;
 
     renderBackupsTable();
 
-    const anyRunning = tasks.some(t => Boolean(t.running || t.last_status === 'En curso'));
+    const anyRunning = tasks.some(t => Boolean(t.running || t.last_status === 'En curso' || t.perm_migration?.state === 'running'));
     const anyCalculating = tasks.some(t => Boolean(t.size_calculating));
     scheduleBackupRefresh(anyRunning, anyCalculating);
   } catch (e) {
@@ -268,6 +292,7 @@ async function submitNewBackup(event) {
 }
 
 let _editBkpPort = 22;
+let _editPrevPermUnit = 'principal';
 
 function openEditBackup(id) {
   const t = (_backupsData || []).find(x => x.id === id);
@@ -368,6 +393,7 @@ function openEditBackup(id) {
   if (permUnitEl) {
     const histUnit = t.dest_unit || 'principal';
     const rawPerm = t.perm_dest_unit || histUnit;
+    _editPrevPermUnit = rawPerm;
     const selectedPerm = rawPerm === histUnit ? '' : rawPerm;
     if (typeof buildPermanentUnitOptionsHtml === 'function' && Array.isArray(_storageUnitsData) && _storageUnitsData.length > 0) {
       permUnitEl.innerHTML = buildPermanentUnitOptionsHtml(_storageUnitsData, selectedPerm);
@@ -394,6 +420,145 @@ function toggleEditBackupFields() {
   const fPath = document.getElementById('field-edit-bkp-path');
   if (fShare) fShare.style.display = (proto === 'cifs') ? 'block' : 'none';
   if (fPath) fPath.style.display = (proto === 'ssh') ? 'block' : 'none';
+}
+
+function openPermMigrateModal(context) {
+  _pendingPermMigrate = context;
+  const taskEl = document.getElementById('perm-mig-task-name');
+  const sumEl = document.getElementById('perm-mig-summary');
+  const warnEl = document.getElementById('perm-mig-warning');
+  const skipBtn = document.getElementById('btn-perm-migrate-skip');
+  const confirmBtn = document.getElementById('btn-confirm-perm-migrate');
+
+  const taskId = context.id || '';
+  const candidates = Array.isArray(context.candidates) ? context.candidates : [];
+  if (taskEl) taskEl.textContent = taskId;
+  if (skipBtn) skipBtn.style.display = context.mode === 'edit' ? '' : 'none';
+
+  let allSpaceOk = true;
+  const warnings = [];
+  if (sumEl) {
+    sumEl.innerHTML = candidates.map(c => {
+      if (!c.has_sufficient_space) allSpaceOk = false;
+      if (c.warning) warnings.push(c.warning);
+      return `<div style="margin-bottom:6px;">
+        <div><strong>Origen:</strong> <code>${escapeHtml(c.source_unit)}</code> (${c.items_count} copia(s) · <strong>${escapeHtml(c.physical_formatted)}</strong>)</div>
+        <div><strong>Destino:</strong> <code>${escapeHtml(c.target_unit)}</code> (Libre: <strong>${escapeHtml(c.dest_free_formatted)}</strong>)</div>
+      </div>`;
+    }).join('');
+  }
+
+  if (warnEl) {
+    if (warnings.length > 0) {
+      warnEl.textContent = warnings.join(' ');
+      warnEl.style.display = 'block';
+    } else {
+      warnEl.textContent = '';
+      warnEl.style.display = 'none';
+    }
+  }
+  if (confirmBtn) {
+    confirmBtn.disabled = !allSpaceOk;
+    confirmBtn.title = allSpaceOk
+      ? 'Iniciar migración en segundo plano'
+      : 'Espacio insuficiente en la unidad destino';
+  }
+  openModal('modal-perm-migrate');
+}
+
+async function applyBackupUpdateAndMigrate(payload, candidates, targetUnit, shouldMigrate) {
+  if (payload) {
+    const updatePayload = shouldMigrate
+      ? { ...payload, skip_initial_freeze: true }
+      : payload;
+    const res = await apiFetch('/api/backups/update', {
+      method: 'POST',
+      body: JSON.stringify(updatePayload),
+    });
+    if (!shouldMigrate) {
+      showToast(res.message || `Respaldo «${payload.id}» actualizado correctamente.`, 'success', { title: 'Respaldos' });
+    }
+  }
+
+  if (shouldMigrate && Array.isArray(candidates) && candidates.length > 0) {
+    const taskId = payload ? payload.id : _pendingPermMigrate?.id;
+    let started = 0;
+    for (const c of candidates) {
+      const mRes = await apiFetch('/api/backups/migrate-permanent', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: taskId,
+          source_unit: c.source_unit,
+          target_unit: targetUnit || c.target_unit,
+        }),
+      });
+      started += 1;
+      showToast(
+        mRes.message || `Migración permanente de «${taskId}» iniciada en segundo plano.`,
+        'info',
+        { title: 'Respaldos permanentes' }
+      );
+    }
+    if (started > 0) {
+      _prevPermMigrationStates[taskId] = 'running';
+    }
+  }
+
+  closeModal('modal-perm-migrate');
+  closeModal('modal-edit-backup');
+  loadBackups();
+  if (typeof loadPermanentBackups === 'function') loadPermanentBackups();
+  if (typeof pollSystemNotifications === 'function') pollSystemNotifications();
+}
+
+async function confirmPermanentMigrationDecision(shouldMigrate) {
+  const ctx = _pendingPermMigrate;
+  if (!ctx) {
+    closeModal('modal-perm-migrate');
+    return;
+  }
+  const btn = shouldMigrate
+    ? document.getElementById('btn-confirm-perm-migrate')
+    : document.getElementById('btn-perm-migrate-skip');
+  if (btn) { btn.disabled = true; btn.classList.add('is-loading'); }
+  try {
+    await applyBackupUpdateAndMigrate(ctx.payload || null, ctx.candidates, ctx.targetUnit, shouldMigrate);
+    _pendingPermMigrate = null;
+  } catch (e) {
+    // apiFetch ya muestra el mensaje amigable
+  } finally {
+    if (btn) { btn.disabled = false; btn.classList.remove('is-loading'); }
+  }
+}
+
+async function promptMigrateExistingPermanent(taskId) {
+  const t = (_backupsData || []).find(x => x.id === taskId);
+  const destUnit = t?.dest_unit || 'principal';
+  const permUnit = t?.perm_dest_unit || destUnit;
+  try {
+    const prev = await apiFetch('/api/backups/migrate-permanent/preview', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: taskId,
+        dest_unit: destUnit,
+        perm_dest_unit: permUnit === destUnit ? '' : permUnit,
+        auto_permanent: true,
+      }),
+    });
+    const d = prev.data || prev;
+    if (!d.needs_prompt || !Array.isArray(d.candidates) || d.candidates.length === 0) {
+      showToast(`No hay respaldos permanentes pendientes por migrar para «${taskId}».`, 'info', { title: 'Respaldos permanentes' });
+      return;
+    }
+    openPermMigrateModal({
+      mode: 'migrate-only',
+      id: taskId,
+      targetUnit: d.target_unit,
+      candidates: d.candidates,
+    });
+  } catch (e) {
+    // apiFetch ya muestra el error
+  }
 }
 
 async function submitEditBackup(event) {
@@ -433,13 +598,31 @@ async function submitEditBackup(event) {
       payload.port = _editBkpPort;
     }
 
-    const res = await apiFetch('/api/backups/update', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-    showToast(res.message || `Respaldo «${id}» actualizado correctamente.`, 'success', { title: 'Respaldos' });
-    closeModal('modal-edit-backup');
-    loadBackups();
+    const effectiveNewPerm = auto_permanent ? (perm_dest_unit || dest_unit || 'principal') : '';
+    if (auto_permanent && effectiveNewPerm && effectiveNewPerm !== _editPrevPermUnit) {
+      const prev = await apiFetch('/api/backups/migrate-permanent/preview', {
+        method: 'POST',
+        body: JSON.stringify({
+          id,
+          dest_unit,
+          perm_dest_unit,
+          auto_permanent,
+        }),
+      });
+      const d = prev.data || prev;
+      if (d.needs_prompt && Array.isArray(d.candidates) && d.candidates.length > 0) {
+        openPermMigrateModal({
+          mode: 'edit',
+          id,
+          payload,
+          targetUnit: d.target_unit,
+          candidates: d.candidates,
+        });
+        return;
+      }
+    }
+
+    await applyBackupUpdateAndMigrate(payload, [], effectiveNewPerm, false);
   } catch (e) {
     // Ya mostrado por apiFetch
   } finally {
