@@ -8,7 +8,10 @@ use serde::Serialize;
 
 use crate::parsers::lsblk;
 
-use super::health::{check_block_health, detect_device_rotational};
+use super::health::{
+    check_block_health, detect_device_discard_max_bytes, detect_device_rotational,
+    detect_device_transport, detect_rotational_in_sysfs,
+};
 use super::parsers::{
     btrfs_pools_from_lsblk, mount_source_from_proc_mounts, parse_btrfs_device_stats,
     parse_btrfs_df, parse_df_full, path_is_mounted_readonly, BtrfsPoolInfo,
@@ -89,6 +92,12 @@ pub struct Disk {
     /// UUID del pool Btrfs al que pertenece, si forma parte de un pool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pool_uuid: Option<String>,
+    /// Bus/transporte (`sata`, `nvme`, `usb`, `sas`, ...), si pudo detectarse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transport: Option<String>,
+    /// Máximo descarte TRIM soportado en bytes (`0` indica sin soporte discard).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc_max_bytes: Option<u64>,
     /// Dispositivos miembros del pool compartido.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pool_members: Vec<String>,
@@ -96,12 +105,12 @@ pub struct Disk {
     pub is_pool_member: bool,
 }
 
-/// Obtiene dispositivos `lsblk` incluyendo `UUID`.
+/// Obtiene dispositivos `lsblk` incluyendo `UUID`, `TRAN` y `DISC-MAX`.
 pub fn lsblk_devices_with_uuid(runner: &Runner) -> NasResult<Vec<lsblk::BlockDevice>> {
     let output = runner.run(&CommandSpec::new("lsblk").args([
         "-J",
         "-o",
-        "NAME,SIZE,TYPE,MOUNTPOINT,FSTYPE,MODEL,ROTA,UUID",
+        "NAME,SIZE,TYPE,MOUNTPOINT,FSTYPE,MODEL,ROTA,UUID,TRAN,DISC-MAX",
     ]))?;
     if !output.is_success() {
         return Err(NasError::Command {
@@ -175,40 +184,6 @@ pub fn overview(runner: &Runner, path: &str) -> NasResult<StorageOverview> {
     let device = findmnt_value(runner, path, "SOURCE");
 
     let is_btrfs = filesystem.eq_ignore_ascii_case("btrfs");
-    let mut supports_trim = false;
-    let mut device_type = "Desconocido".to_string();
-
-    if let Some(device) = &device {
-        let clean_dev = clean_block_source(device);
-        let target_path = resolve_target_device(clean_dev);
-        let probe_dev = target_path.as_deref().unwrap_or(clean_dev);
-        match detect_device_rotational(runner, probe_dev) {
-            Some(false) => {
-                supports_trim = true;
-                device_type = "SSD (Flash)".to_string();
-            }
-            Some(true) => device_type = "HDD (Mecánico)".to_string(),
-            None => {}
-        }
-    }
-
-    let (data_profile, metadata_profile) = if is_btrfs {
-        let df_out = runner
-            .run(
-                &CommandSpec::new("btrfs")
-                    .args(["filesystem", "df", path])
-                    .timeout(std::time::Duration::from_secs(10)),
-            )
-            .ok()
-            .filter(|o| o.is_success())
-            .and_then(|o| parse_btrfs_df(&o.stdout));
-        match df_out {
-            Some(info) => (info.data_profile, info.metadata_profile),
-            None => (None, None),
-        }
-    } else {
-        (None, None)
-    };
 
     let mut pool_devices = Vec::new();
     if let Some(dev) = &device {
@@ -228,6 +203,26 @@ pub fn overview(runner: &Runner, path: &str) -> NasResult<StorageOverview> {
             pool_devices.push(clean_dev.to_string());
         }
     }
+
+    let (supports_trim, device_type) = classify_pool_media(runner, &pool_devices);
+
+    let (data_profile, metadata_profile) = if is_btrfs {
+        let df_out = runner
+            .run(
+                &CommandSpec::new("btrfs")
+                    .args(["filesystem", "df", path])
+                    .timeout(std::time::Duration::from_secs(10)),
+            )
+            .ok()
+            .filter(|o| o.is_success())
+            .and_then(|o| parse_btrfs_df(&o.stdout));
+        match df_out {
+            Some(info) => (info.data_profile, info.metadata_profile),
+            None => (None, None),
+        }
+    } else {
+        (None, None)
+    };
 
     let is_readonly = path_is_mounted_readonly(Path::new(path));
     let data_root_on_os_disk = is_path_on_os_disk(runner, Path::new(path));
@@ -281,9 +276,24 @@ pub(super) fn compute_disks_from_lsblk(
     let btrfs_pools = btrfs_pools_from_lsblk(devices);
     devices
         .iter()
-        .filter(|device| device.kind == "disk")
+        .filter(|device| {
+            device.kind == "disk"
+                && !device.name.starts_with("loop")
+                && !device.name.starts_with("sr")
+                && !device.name.starts_with("zram")
+        })
         .map(|device| {
             let flat = device.flatten();
+            let rotational = device
+                .rotational
+                .or_else(|| detect_rotational_in_sysfs(Path::new("/sys"), &device.device_path()))
+                .or_else(|| {
+                    if device.transport.as_deref() == Some("nvme") {
+                        Some(false)
+                    } else {
+                        None
+                    }
+                });
             let direct_mountpoint = flat.iter().find_map(|entry| entry.mountpoint.clone());
             let direct_in_use = flat.iter().any(|entry| entry.mountpoint.is_some());
             let uuid = flat.iter().find_map(|entry| entry.uuid.clone());
@@ -331,11 +341,13 @@ pub(super) fn compute_disks_from_lsblk(
                 model: device.model.clone(),
                 fstype: flat.iter().find_map(|entry| entry.fstype.clone()),
                 mountpoint,
-                rotational: device.rotational,
+                rotational,
                 protected,
                 in_use,
                 children_count: device.children.len(),
                 uuid,
+                transport: device.transport.clone(),
+                disc_max_bytes: device.disc_max_bytes,
                 pool_uuid,
                 pool_members,
                 is_pool_member,
@@ -354,7 +366,7 @@ pub fn inspect(runner: &Runner, device: &str) -> NasResult<serde_json::Value> {
         "-J",
         "-b",
         "-o",
-        "NAME,SIZE,TYPE,MOUNTPOINT,FSTYPE,MODEL,ROTA,UUID",
+        "NAME,SIZE,TYPE,MOUNTPOINT,FSTYPE,MODEL,ROTA,UUID,TRAN,DISC-MAX",
         device,
     ]))?;
     if !output.is_success() {
@@ -404,6 +416,29 @@ pub fn inspect(runner: &Runner, device: &str) -> NasResult<serde_json::Value> {
     let health = check_block_health(runner, device);
     let (write_cache_supported, write_cache_enabled, write_cache_detail) =
         inspect_write_cache(runner, device);
+    let rotational = root
+        .rotational
+        .or_else(|| detect_device_rotational(runner, device))
+        .or_else(|| {
+            if root.transport.as_deref() == Some("nvme") || device.contains("nvme") {
+                Some(false)
+            } else {
+                None
+            }
+        });
+    let disc_max_bytes = root
+        .disc_max_bytes
+        .or_else(|| detect_device_discard_max_bytes(runner, device));
+    let is_nvme = root.transport.as_deref() == Some("nvme")
+        || detect_device_transport(runner, device).as_deref() == Some("nvme")
+        || device.contains("nvme");
+    let device_type = match rotational {
+        Some(false) if is_nvme => "NVMe (Flash)",
+        Some(false) => "SSD (Flash)",
+        Some(true) => "HDD (Mecánico)",
+        None => "Desconocido",
+    };
+    let supports_trim = rotational == Some(false) && disc_max_bytes != Some(0);
 
     Ok(serde_json::json!({
         "device": device,
@@ -411,7 +446,11 @@ pub fn inspect(runner: &Runner, device: &str) -> NasResult<serde_json::Value> {
         "type": root.kind,
         "size": root.size,
         "model": root.model,
-        "rotational": root.rotational,
+        "rotational": rotational,
+        "device_type": device_type,
+        "supports_trim": supports_trim,
+        "transport": root.transport,
+        "disc_max_bytes": disc_max_bytes,
         "uuid": root.uuid,
         "in_use": in_use,
         "has_data": has_data,
@@ -465,5 +504,67 @@ pub(super) fn resolve_target_device(device: &str) -> Option<String> {
         Some(device.to_string())
     } else {
         parent_disk(device).map(|disk| format!("/dev/{disk}"))
+    }
+}
+
+fn classify_pool_media(runner: &Runner, members: &[String]) -> (bool, String) {
+    if members.is_empty() {
+        return (false, "Desconocido".to_string());
+    }
+    let mut saw_ssd = false;
+    let mut saw_hdd = false;
+    let mut saw_unknown = false;
+    let mut all_nvme = true;
+    let mut all_discardable = true;
+
+    for dev in members {
+        let clean_dev = clean_block_source(dev);
+        let target_path = resolve_target_device(clean_dev);
+        let probe_dev = target_path.as_deref().unwrap_or(clean_dev);
+        let rota = detect_device_rotational(runner, probe_dev).or_else(|| {
+            if probe_dev.contains("nvme") {
+                Some(false)
+            } else {
+                None
+            }
+        });
+        match rota {
+            Some(false) => {
+                saw_ssd = true;
+                let is_nvme = probe_dev.contains("nvme")
+                    || detect_device_transport(runner, probe_dev).as_deref() == Some("nvme");
+                if !is_nvme {
+                    all_nvme = false;
+                }
+                if detect_device_discard_max_bytes(runner, probe_dev) == Some(0) {
+                    all_discardable = false;
+                }
+            }
+            Some(true) => {
+                saw_hdd = true;
+                all_nvme = false;
+                all_discardable = false;
+            }
+            None => {
+                saw_unknown = true;
+                all_nvme = false;
+                all_discardable = false;
+            }
+        }
+    }
+
+    if saw_ssd && saw_hdd {
+        (false, "Mixto (SSD + HDD)".to_string())
+    } else if saw_ssd && !saw_unknown {
+        let label = if all_nvme {
+            "NVMe (Flash)"
+        } else {
+            "SSD (Flash)"
+        };
+        (all_discardable, label.to_string())
+    } else if saw_hdd {
+        (false, "HDD (Mecánico)".to_string())
+    } else {
+        (false, "Desconocido".to_string())
     }
 }
