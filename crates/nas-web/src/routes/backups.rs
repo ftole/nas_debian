@@ -14,7 +14,8 @@ use crate::extractors::{AdminUser, AuthenticatedUser};
 use crate::AppState;
 
 pub use actions::{
-    backup_freeze, backup_freeze_id, backup_logs_id, backup_permanent_delete, backup_restore,
+    backup_freeze, backup_freeze_id, backup_logs_id, backup_perm_migrate_preview,
+    backup_perm_migrate_start, backup_perm_migrate_status, backup_permanent_delete, backup_restore,
     backup_run_id, backup_stop_id, backups_permanent,
 };
 pub use helpers::{
@@ -54,12 +55,24 @@ pub struct BackupIdBody {
     pub id: String,
 }
 
+/// Cuerpo de actualización que admite omitir la congelación inicial síncrona si se migrará.
+#[derive(Debug, Deserialize)]
+pub struct BackupUpdateBody {
+    /// Especificación base de la tarea.
+    #[serde(flatten)]
+    pub spec: nas_engine::backup_spec::BackupSpec,
+    /// Evita `freeze_backup_task(INICIAL)` síncrono cuando habrá migración en segundo plano.
+    #[serde(default)]
+    pub skip_initial_freeze: bool,
+}
+
 async fn install_backup(
     state: AppState,
     admin: AdminUser,
     headers: HeaderMap,
     body: nas_engine::backup_spec::BackupSpec,
     actor_action: &'static str,
+    skip_initial_freeze: bool,
 ) -> Response {
     let actor = admin.user().username().to_string();
     if !state.role.has_backups() {
@@ -76,7 +89,13 @@ async fn install_backup(
     };
 
     let result = state
-        .run_system_blocking(move || run_backup_helper(&["install-spec"], Some(&spec_json)))
+        .run_system_blocking(move || {
+            if skip_initial_freeze {
+                run_backup_helper(&["install-spec", "--skip-initial-freeze"], Some(&spec_json))
+            } else {
+                run_backup_helper(&["install-spec"], Some(&spec_json))
+            }
+        })
         .await
         .unwrap_or_else(|_| Err("instalación interrumpida".to_string()));
 
@@ -117,10 +136,13 @@ pub async fn backups(State(state): State<AppState>, _user: AuthenticatedUser) ->
     }
 
     let dir = state.backup_dir.clone();
+    let state_dir = state.paths.state_dir.clone();
     match state
         .run_system_blocking(move || {
             let tasks = nas_engine::tasks::BackupTask::discover(&dir).unwrap_or_default();
             let running_ids = crate::legacy::running_backup_task_ids();
+            let perm_migrations =
+                nas_engine::helpers::backup::list_permanent_migration_statuses(&state_dir);
             let mut disk_cache = std::collections::HashMap::new();
             for task in &tasks {
                 disk_cache
@@ -138,6 +160,9 @@ pub async fn backups(State(state): State<AppState>, _user: AuthenticatedUser) ->
                         &mut disk_cache,
                         Some(&running_ids),
                     );
+                    if let Some(mig) = perm_migrations.iter().find(|m| m.task_id == task.id) {
+                        row["perm_migration"] = serde_json::json!(mig);
+                    }
                     row["task"] = serde_json::json!(task);
                     row["last_snapshot"] = serde_json::json!(last);
                     row
@@ -303,7 +328,7 @@ pub async fn backup_create(
     axum::Json(mut body): axum::Json<nas_engine::backup_spec::BackupSpec>,
 ) -> Response {
     body.preserve_existing_auth = false;
-    install_backup(state, admin, headers, body, "backup_create").await
+    install_backup(state, admin, headers, body, "backup_create", false).await
 }
 
 /// Actualiza (reinstala) una tarea de respaldo.
@@ -311,10 +336,18 @@ pub async fn backup_update(
     State(state): State<AppState>,
     admin: AdminUser,
     headers: HeaderMap,
-    axum::Json(mut body): axum::Json<nas_engine::backup_spec::BackupSpec>,
+    axum::Json(mut body): axum::Json<BackupUpdateBody>,
 ) -> Response {
-    body.preserve_existing_auth = true;
-    install_backup(state, admin, headers, body, "backup_update").await
+    body.spec.preserve_existing_auth = true;
+    install_backup(
+        state,
+        admin,
+        headers,
+        body.spec,
+        "backup_update",
+        body.skip_initial_freeze,
+    )
+    .await
 }
 
 /// Elimina una tarea de respaldo (conserva los snapshots).
@@ -493,6 +526,18 @@ pub fn router() -> Router<crate::AppState> {
         .route(
             "/api/backups/permanent/delete",
             post(backup_permanent_delete),
+        )
+        .route(
+            "/api/backups/migrate-permanent/preview",
+            post(backup_perm_migrate_preview),
+        )
+        .route(
+            "/api/backups/migrate-permanent",
+            post(backup_perm_migrate_start),
+        )
+        .route(
+            "/api/backups/migrate-permanent/status",
+            get(backup_perm_migrate_status),
         )
         .route("/api/backups/", post(backup_create))
 }
