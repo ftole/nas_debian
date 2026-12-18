@@ -32,6 +32,8 @@ async function onStorageDeviceChange() {
     let html = `<div>Dispositivo: <code>${escapeHtml(info.device || dev)}</code>`;
     if (info.type) html += ` · Tipo: <strong>${escapeHtml(info.type)}</strong>`;
     if (info.size) html += ` · Capacidad: <strong>${escapeHtml(info.size)}</strong>`;
+    const mediaLabel = info.device_type || (info.rotational === false ? 'SSD (Flash)' : (info.rotational === true ? 'HDD (Mecánico)' : 'Sin detectar'));
+    html += ` · Medio: <strong>${escapeHtml(mediaLabel)}</strong>`;
     html += '</div>';
 
     if (info.smart_available) {
