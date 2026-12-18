@@ -61,11 +61,19 @@ async function loadApplications() {
     if (bodyBtrfs) {
       bodyBtrfs.innerHTML = `
         <div style="display:flex; flex-direction:column; gap:6px;">
-          <div><strong>Estado de volumen:</strong> <span class="badge badge-ok">${a.btrfs.active ? 'Saludable (Btrfs)' : escapeHtml(a.btrfs.filesystem)}</span></div>
-          <div><strong>Compresión transparente:</strong> <code>${escapeHtml(a.btrfs.compression)}</code> (Ahorro 20-40% en disco)</div>
+          <div><strong>Estado de volumen:</strong> <span class="badge ${a.btrfs.active ? 'badge-ok' : 'badge-gray'}">${a.btrfs.active ? 'Saludable (Btrfs)' : escapeHtml(a.btrfs.filesystem)}</span></div>
+          <div><strong>Compresión transparente:</strong> <code>${escapeHtml(a.btrfs.compression)}</code> ${a.btrfs.active ? '(Ahorro 20-40% en disco)' : ''}</div>
           <div><strong>Protección Bit Rot:</strong> ${escapeHtml(a.btrfs.scrub_status)} (${escapeHtml(a.btrfs.scrub_errors)})</div>
         </div>
       `;
+    }
+    const scrubBtn = document.getElementById('btn-scrub-btrfs');
+    if (scrubBtn) {
+      scrubBtn.disabled = !a.btrfs.active;
+      scrubBtn.classList.toggle('disabled', !a.btrfs.active);
+      scrubBtn.title = a.btrfs.active
+        ? 'Comprobar integridad de datos Btrfs'
+        : `No disponible: el volumen principal usa ${a.btrfs.filesystem || 'otro sistema de archivos'}`;
     }
 
     // 4. Active Backup & Replicación
