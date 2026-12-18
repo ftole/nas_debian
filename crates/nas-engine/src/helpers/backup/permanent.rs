@@ -98,7 +98,7 @@ fn cached_dir_stats(path: &Path) -> (u64, u64) {
     stats
 }
 
-fn dir_stats(path: &Path) -> (u64, u64) {
+pub(super) fn dir_stats(path: &Path) -> (u64, u64) {
     let mut files = 0u64;
     let mut bytes = 0u64;
     #[cfg(unix)]
@@ -474,7 +474,8 @@ pub fn list_permanent_backups(task_filter: Option<&str>) -> NasResult<Vec<Perman
 
                 let meta_path = bkp_path.join(".freeze_meta.json");
                 if let Ok(content) = std::fs::read_to_string(&meta_path) {
-                    if let Ok(info) = serde_json::from_str::<PermanentBackupInfo>(&content) {
+                    if let Ok(mut info) = serde_json::from_str::<PermanentBackupInfo>(&content) {
+                        info.path = bkp_path.to_string_lossy().to_string();
                         result.push(info);
                         continue;
                     }
@@ -595,7 +596,7 @@ fn resolve_permanent_target_dir(
     )))
 }
 
-fn delete_permanent_dir(runner: &Runner, path: &Path, name: &str) -> NasResult<String> {
+pub(super) fn delete_permanent_dir(runner: &Runner, path: &Path, name: &str) -> NasResult<String> {
     let path_s = path.to_string_lossy().to_string();
     if let Some(perm_parent) = path.parent() {
         let _ =
