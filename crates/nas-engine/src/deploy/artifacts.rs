@@ -2,7 +2,7 @@
 
 use nas_core::{NasError, NasResult, ResourceBudget, SystemResources};
 
-use super::DeployParams;
+use super::{DeployParams, FileSystem};
 
 /// Archivo de configuración generado por el despliegue.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,13 +130,13 @@ impl DeployParams {
             },
         ];
 
-        if !self.role.as_str().eq("ARCHIVOS") {
+        if !self.role.as_str().eq("ARCHIVOS") && self.filesystem == FileSystem::Btrfs {
             artifacts.push(Artifact {
                 path: "/etc/cron.d/nas-btrfs-scrub".into(),
                 mode: 0o644,
                 content: "SHELL=/bin/bash\n\
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n\
-0 2 1 * * root nice -n 19 ionice -c 3 btrfs scrub start -B /srv/nas >/dev/null 2>&1\n"
+0 2 1 * * root [ \"$(findmnt -no FSTYPE --target /srv/nas 2>/dev/null)\" = \"btrfs\" ] && nice -n 19 ionice -c 3 btrfs scrub start -B /srv/nas >/dev/null 2>&1\n"
                     .to_string(),
             });
         }
@@ -589,20 +589,34 @@ mod artifact_tests {
 
     #[test]
     fn solo_backup_programa_el_scrub() {
-        let arquivos = params(ServerRole::Arquivos).artifacts();
-        assert!(!arquivos.iter().any(|a| a.path.contains("nas-btrfs-scrub")));
+        let mut arquivos = params(ServerRole::Arquivos);
+        arquivos.filesystem = FileSystem::Btrfs;
+        assert!(!arquivos
+            .artifacts()
+            .iter()
+            .any(|a| a.path.contains("nas-btrfs-scrub")));
 
-        let backup = params(ServerRole::Backup).artifacts();
-        let scrub = backup
+        let mut backup = params(ServerRole::Backup);
+        backup.filesystem = FileSystem::Btrfs;
+        let scrub_artifacts = backup.artifacts();
+        let scrub = scrub_artifacts
             .iter()
             .find(|a| a.path == "/etc/cron.d/nas-btrfs-scrub")
             .expect("scrub");
         assert!(scrub.content.contains("btrfs scrub start"));
+
+        let backup_ext4 = params(ServerRole::Backup);
+        assert!(!backup_ext4
+            .artifacts()
+            .iter()
+            .any(|a| a.path == "/etc/cron.d/nas-btrfs-scrub"));
     }
 
     #[test]
     fn permisos_de_auditoria_son_restringidos() {
-        let artifacts = params(ServerRole::ArquivosBackup).artifacts();
+        let mut p = params(ServerRole::ArquivosBackup);
+        p.filesystem = FileSystem::Btrfs;
+        let artifacts = p.artifacts();
         let audit: &Artifact = artifacts
             .iter()
             .find(|a| a.path == "/etc/audit/rules.d/nas.rules")
