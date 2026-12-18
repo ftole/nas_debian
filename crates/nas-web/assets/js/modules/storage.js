@@ -27,7 +27,7 @@ function renderStorageOverview(overview) {
   const statFs = document.getElementById('stg-stat-fs');
   if (statFs) {
     const fsName = (overview.filesystem || 'N/A').toUpperCase();
-    const devType = overview.device_type || 'HDD';
+    const devType = overview.device_type || 'Desconocido';
     statFs.textContent = `${fsName} · ${devType}`;
   }
 
@@ -367,9 +367,14 @@ async function loadStorage() {
         stateBadge = ' <span class="badge badge-ok">Disponible</span>';
       }
 
+      const isNvme = d.transport === 'nvme' || String(d.name || '').startsWith('nvme');
       const mediaTag = d.rotational === false
-        ? ' <span class="badge badge-info" title="Estado sólido">SSD</span>'
-        : (d.rotational === true ? ' <span class="badge badge-gray" title="Mecánico">HDD</span>' : '');
+        ? (isNvme
+          ? ' <span class="badge badge-info" title="Estado sólido NVMe">NVMe</span>'
+          : ' <span class="badge badge-info" title="Estado sólido SATA/SAS">SSD</span>')
+        : (d.rotational === true
+          ? ' <span class="badge badge-gray" title="Disco mecánico">HDD</span>'
+          : ' <span class="badge badge-warn" title="No se pudo confirmar si es SSD o HDD; se aplica modo seguro">Sin detectar</span>');
       const typeBadge = (isPart
         ? '<span class="badge badge-gray">Partición</span>'
         : '<span class="badge badge-gray">Disco</span>') + mediaTag;
@@ -407,7 +412,7 @@ function updateStorageIntelligence(overview) {
 
   const isBtrfs = Boolean(overview?.is_btrfs);
   const supportsTrim = Boolean(overview?.supports_trim);
-  const devType = overview?.device_type || 'HDD (Mecánico)';
+  const devType = overview?.device_type || 'Desconocido';
   const fsType = (overview?.filesystem || 'ext4').toUpperCase();
 
   // 1. Diagnóstico BTRFS Scrub
@@ -683,7 +688,7 @@ async function runStorageTrim() {
       targetOverview = stg.data?.overview || stg.overview || {};
     }
     const supportsTrim = Boolean(targetOverview.supports_trim);
-    const devType = targetOverview.device_type || 'HDD (Mecánico)';
+    const devType = targetOverview.device_type || 'Desconocido';
 
     if (!supportsTrim) {
       showToast(`TRIM no ejecutable en "${unitId}": reside en ${devType}. Solo aplica a SSD / NVMe.`, 'warning');
