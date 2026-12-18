@@ -310,7 +310,7 @@ nas-web ALL=(root) NOPASSWD: /usr/bin/systemctl start smbd, /usr/bin/systemctl s
     /usr/sbin/realm leave, /usr/sbin/realm ^leave\ --remove\ --user\ [A-Za-z0-9._@-]+$, \
     /usr/local/bin/nas --json security status, \
     /usr/bin/btrfs scrub status /srv/nas, /usr/bin/btrfs scrub start /srv/nas, /usr/bin/btrfs subvolume list /srv/nas, \
-    /usr/bin/fstrim -v /srv/nas, \
+    /usr/bin/fstrim -v /srv/nas, /usr/sbin/fstrim -v /srv/nas, \
     /usr/local/bin/nas helper *, \
     /usr/local/sbin/nas-samba-apply /var/lib/nas/staging/smbconf_*, \
     /usr/local/sbin/nas-share-dir *, /usr/local/sbin/nas-share-acl *, \
