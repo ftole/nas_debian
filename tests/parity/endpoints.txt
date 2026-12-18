@@ -5,6 +5,8 @@
 /api/backups/:id/stop
 /api/backups/delete
 /api/backups/freeze
+/api/backups/migrate-permanent
+/api/backups/migrate-permanent/preview
 /api/backups/permanent
 /api/backups/permanent/delete
 /api/backups/restore
