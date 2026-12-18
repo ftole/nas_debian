@@ -10,7 +10,7 @@ use nas_exec::{CommandSpec, Runner};
 use crate::storage::{check_block_health, is_mountpoint, proc_mounts_children_under};
 use crate::storage_ops::{confirm_ok, valid_device, valid_name, valid_size};
 
-use super::maintenance::register_btrfs_scrub_for_target;
+use super::maintenance::{register_btrfs_scrub_for_target, remove_btrfs_scrub_for_target};
 use super::pools::ensure_device_not_in_active_pool;
 
 /// Elimina el sufijo de subvolumen Btrfs (`[/@]`, `[/subvol]`) de una fuente `findmnt`.
@@ -418,6 +418,8 @@ pub fn format_single(
     update_fstab(runner, &target, "/srv/nas", &options)?;
     if fstype == "btrfs" {
         register_btrfs_scrub_for_target("/srv/nas", None);
+    } else {
+        remove_btrfs_scrub_for_target(None);
     }
     if crate::storage::detect_device_rotational(runner, device) == Some(false) {
         let _ = crate::deploy::storage::enable_fstrim(runner);
@@ -677,6 +679,11 @@ pub fn setup_lvm(
     update_fstab(runner, &path_lv, "/srv/nas", &options)?;
     if fstype == "btrfs" {
         register_btrfs_scrub_for_target("/srv/nas", None);
+    } else {
+        remove_btrfs_scrub_for_target(None);
+    }
+    if crate::storage::detect_device_rotational(runner, disk) == Some(false) {
+        let _ = crate::deploy::storage::enable_fstrim(runner);
     }
 
     Ok(format!("volumen {path_lv} montado en /srv/nas"))
