@@ -9,9 +9,11 @@ mod write_cache;
 mod tests;
 
 pub use health::{
-    check_block_health, check_block_health_direct, check_path_storage_health,
-    detect_device_rotational, detect_path_rotational, detect_rotational_in_sysfs,
-    parse_rotational_flag, parse_smartctl_health, DiskHealthCheck,
+    check_block_health, check_block_health_direct, check_btrfs_scrub_eligible,
+    check_path_storage_health, check_trim_eligible, classify_media_type,
+    detect_device_discard_max_bytes, detect_device_rotational, detect_device_transport,
+    detect_path_rotational, detect_rotational_in_sysfs, parse_rotational_flag,
+    parse_smartctl_health, DiskHealthCheck,
 };
 pub use parsers::{
     audit_fstab_content, audit_system_fstab, btrfs_pools_from_lsblk, is_mountpoint,
