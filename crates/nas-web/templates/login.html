@@ -1,431 +1,1620 @@
-
 <!DOCTYPE html>
 <html lang="es" data-theme="dark">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-  <title>Iniciar Sesión • %%safeHostname%% (Debian 13)</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>%%safeHostname%% — IINTEC NAS • Acceso al Sistema</title>
   <script>
-    (function() {
+    (function () {
       try {
         var savedTheme = localStorage.getItem('nas_theme');
-        if (savedTheme) {
+        if (savedTheme === 'light' || savedTheme === 'dark') {
           document.documentElement.setAttribute('data-theme', savedTheme);
         }
       } catch (e) {}
     })();
   </script>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="alternate icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/css/app.css?v=%%asset_version%%">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="alternate icon" href="/favicon.ico" />
   <style>
-    body.login-page {
+    :root {
+      --font-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "Cantarell", "Noto Sans", "Liberation Sans", system-ui, sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace;
+
+      --page-bg: #060d19;
+      --page-fg: #f8fafc;
+      --card-bg: rgba(9, 17, 32, 0.72);
+      --card-border-top: rgba(255, 255, 255, 0.32);
+      --card-border-mid: rgba(255, 255, 255, 0.08);
+      --card-border-low: rgba(255, 255, 255, 0.02);
+      --card-border-end: rgba(255, 255, 255, 0.16);
+      --card-shadow: 0 28px 70px -18px rgba(0, 0, 0, 0.72), 0 8px 24px -10px rgba(0, 0, 0, 0.45);
+      --sheen-top: rgba(255, 255, 255, 0.13);
+      --spec-surface-hi: rgba(255, 255, 255, 0.09);
+      --spec-surface-lo: rgba(255, 255, 255, 0.025);
+      --spec-rim-hi: rgba(255, 255, 255, 0.56);
+      --spec-rim-lo: rgba(255, 255, 255, 0.12);
+      --verify-hi: rgba(255, 255, 255, 0.95);
+
+      --divider-color: rgba(255, 255, 255, 0.10);
+      --subtitle-color: rgba(203, 213, 225, 0.80);
+      --label-color: #f1f5f9;
+      --input-bg: rgba(2, 6, 23, 0.55);
+      --input-border: rgba(255, 255, 255, 0.14);
+      --input-color: #ffffff;
+      --placeholder-color: rgba(148, 163, 184, 0.75);
+      --toggle-color: rgba(203, 213, 225, 0.80);
+      --toggle-hover-color: #ffffff;
+      --toggle-hover-bg: rgba(255, 255, 255, 0.10);
+
+      --error-border: rgba(251, 113, 133, 0.35);
+      --error-bg: rgba(244, 63, 94, 0.14);
+      --error-color: #fecdd3;
+
+      --footer-bg: rgba(0, 0, 0, 0.18);
+      --footer-color: rgba(203, 213, 225, 0.85);
+      --ip-label-color: #94a3b8;
+      --ip-value-color: #f1f5f9;
+
+      --theme-btn-bg: rgba(15, 23, 42, 0.56);
+      --theme-btn-border: rgba(255, 255, 255, 0.18);
+      --theme-btn-color: #e2e8f0;
+      --theme-btn-hover-bg: rgba(30, 41, 59, 0.82);
+
+      --accent: #38bdf8;
+      --focus-ring: rgba(56, 189, 248, 0.45);
+      --btn-bg: linear-gradient(135deg, #1d6ce5 0%, #0ea5e9 100%);
+      --btn-hover: linear-gradient(135deg, #2577f2 0%, #38bdf8 100%);
+      --btn-shadow: 0 10px 28px -8px rgba(30, 109, 229, 0.55);
+      --logo-primary: #38bdf8;
+      --logo-secondary: #93c5fd;
+    }
+
+    html[data-theme="light"] {
+      --page-bg: #e6eef8;
+      --page-fg: #0f172a;
+      --card-bg: rgba(255, 255, 255, 0.78);
+      --card-border-top: rgba(255, 255, 255, 0.96);
+      --card-border-mid: rgba(148, 163, 184, 0.28);
+      --card-border-low: rgba(148, 163, 184, 0.14);
+      --card-border-end: rgba(255, 255, 255, 0.85);
+      --card-shadow: 0 24px 60px -16px rgba(15, 23, 42, 0.16), 0 8px 24px -8px rgba(15, 23, 42, 0.08);
+      --sheen-top: rgba(255, 255, 255, 0.65);
+      --spec-surface-hi: rgba(255, 255, 255, 0.52);
+      --spec-surface-lo: rgba(255, 255, 255, 0.14);
+      --spec-rim-hi: rgba(255, 255, 255, 0.95);
+      --spec-rim-lo: rgba(59, 130, 246, 0.24);
+      --verify-hi: rgba(255, 255, 255, 0.92);
+
+      --divider-color: rgba(15, 23, 42, 0.09);
+      --subtitle-color: rgba(51, 65, 85, 0.86);
+      --label-color: #1e293b;
+      --input-bg: rgba(255, 255, 255, 0.90);
+      --input-border: rgba(15, 23, 42, 0.15);
+      --input-color: #0f172a;
+      --placeholder-color: rgba(100, 116, 139, 0.80);
+      --toggle-color: #475569;
+      --toggle-hover-color: #0f172a;
+      --toggle-hover-bg: rgba(15, 23, 42, 0.07);
+
+      --error-border: rgba(225, 29, 72, 0.35);
+      --error-bg: rgba(254, 226, 226, 0.88);
+      --error-color: #9f1239;
+
+      --footer-bg: rgba(241, 245, 249, 0.68);
+      --footer-color: #475569;
+      --ip-label-color: #64748b;
+      --ip-value-color: #0f172a;
+
+      --theme-btn-bg: rgba(255, 255, 255, 0.72);
+      --theme-btn-border: rgba(15, 23, 42, 0.14);
+      --theme-btn-color: #1e293b;
+      --theme-btn-hover-bg: rgba(255, 255, 255, 0.95);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      font-family: var(--font-sans);
+      background: var(--page-bg);
+      color: var(--page-fg);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #season-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 0;
+    }
+
+    .theme-toggle {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 3;
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      border: 1px solid var(--theme-btn-border);
+      background: var(--theme-btn-bg);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
+      color: var(--theme-btn-color);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.25);
+      transition: background-color 180ms ease, transform 150ms ease, border-color 180ms ease;
+    }
+
+    .theme-toggle:hover {
+      background: var(--theme-btn-hover-bg);
+      border-color: var(--accent);
+    }
+
+    .theme-toggle:active {
+      transform: scale(0.95);
+    }
+
+    .viewport {
+      position: relative;
+      z-index: 1;
+      min-height: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
-      min-height: 100vh;
-      margin: 0;
-      background-color: var(--bg-body);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      color: var(--text-main);
+      padding: 24px;
     }
-    .login-container {
-      width: 100%;
-      max-width: 440px;
-      padding: 20px;
-      box-sizing: border-box;
-    }
+
     .login-card {
-      /* Efecto cursor spotlight + glowing border + glassmorfismo */
-      --spot-color: rgba(56, 189, 248, 0.10);
-      --spot-border: rgba(14, 165, 233, 0.40);
-      --spot-active: 0;
       position: relative;
-      background: rgba(20, 31, 56, 0.64);
-      backdrop-filter: blur(16px) saturate(145%);
-      -webkit-backdrop-filter: blur(16px) saturate(145%);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 14px;
-      box-shadow: 0 18px 44px rgba(0,0,0,0.44), inset 0 1px 0 rgba(255,255,255,0.12);
+      --mx: 50%;
+      --my: 0%;
+      --sheen-opacity: 0;
+      width: 100%;
+      max-width: 420px;
+      border-radius: 22px;
       overflow: hidden;
+      background: var(--card-bg);
+      backdrop-filter: blur(26px) saturate(145%);
+      -webkit-backdrop-filter: blur(26px) saturate(145%);
+      box-shadow: var(--card-shadow);
+      animation: cardReveal 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
     }
-    [data-theme="light"] .login-card {
-      background: rgba(255, 255, 255, 0.72);
-      border-color: rgba(255, 255, 255, 0.90);
-      box-shadow: 0 16px 36px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.98);
-    }
-    [data-theme="dark"] .login-card {
-      --spot-color: rgba(255, 255, 255, 0.08);
-      --spot-border: rgba(255, 255, 255, 0.35);
-    }
-    /* Spotlight interior: halo radial que sigue la posicion exacta del cursor. */
-    .login-card::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: 0;
-      background: radial-gradient(circle 240px at var(--mx, 50%) var(--my, 50%), var(--spot-color), transparent 70%);
-      opacity: var(--spot-active);
-      transition: opacity 350ms ease;
-      pointer-events: none;
-    }
-    /* Glowing border: anillo de 1.5 px cuyo punto brillante sigue al cursor. */
+
     .login-card::before {
       content: "";
       position: absolute;
       inset: 0;
-      z-index: 2;
-      border-radius: 6px;
-      padding: 1.5px;
-      background: radial-gradient(circle 200px at var(--mx, 50%) var(--my, 50%), var(--spot-border), transparent 70%);
-      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      border-radius: inherit;
+      padding: 1px;
+      background: linear-gradient(
+        145deg,
+        var(--card-border-top) 0%,
+        var(--card-border-mid) 38%,
+        var(--card-border-low) 72%,
+        var(--card-border-end) 100%
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
       -webkit-mask-composite: xor;
-      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
       mask-composite: exclude;
-      opacity: var(--spot-active);
-      transition: opacity 350ms ease;
       pointer-events: none;
     }
-    .login-card > * {
-      position: relative;
-      z-index: 1;
+
+    .card-sheen {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 120px;
+      background: radial-gradient(80% 55% at 50% 0%, var(--sheen-top) 0%, rgba(255, 255, 255, 0) 100%);
+      pointer-events: none;
     }
-    @media (prefers-reduced-motion: reduce) {
-      .login-card::before,
-      .login-card::after {
-        transition: none;
-      }
-    }
-    /* Capa de particulas (polvo estelar) que sigue al puntero. */
-    .login-card > canvas.login-fx {
+
+    .specular-surface {
       position: absolute;
       inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 0;
+      border-radius: inherit;
+      background: radial-gradient(
+        360px circle at var(--mx) var(--my),
+        var(--spec-surface-hi) 0%,
+        var(--spec-surface-lo) 35%,
+        transparent 68%
+      );
+      opacity: var(--sheen-opacity);
+      transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
       pointer-events: none;
     }
-    .login-header {
-      padding: 24px 28px 20px;
-      background: rgba(255, 255, 255, 0.03);
-      border-bottom: 1px solid var(--border-color);
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+
+    .specular-rim {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1.25px;
+      background: radial-gradient(
+        220px circle at var(--mx) var(--my),
+        var(--spec-rim-hi) 0%,
+        var(--spec-rim-lo) 45%,
+        transparent 72%
+      );
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      opacity: var(--sheen-opacity);
+      transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
     }
-    .login-brand {
-      display: flex;
+
+    @keyframes verifyBorderSpin {
+      from { transform: translate(-50%, -50%) rotate(0deg); }
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+
+    .verify-border {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 1.5px;
+      overflow: hidden;
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+      opacity: 0;
+      transition: opacity 240ms cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+
+    .verify-border.is-active {
+      opacity: 1;
+    }
+
+    .verify-border::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 680px;
+      height: 680px;
+      background: conic-gradient(
+        from 0deg,
+        transparent 0deg,
+        transparent 230deg,
+        var(--accent) 312deg,
+        var(--verify-hi) 348deg,
+        transparent 360deg
+      );
+      animation: verifyBorderSpin 1.2s linear infinite;
+      animation-play-state: paused;
+    }
+
+    .verify-border.is-active::before {
+      animation-play-state: running;
+    }
+
+    .card-header {
+      position: relative;
+      padding: 32px 32px 24px;
+      text-align: center;
+      border-bottom: 1px solid var(--divider-color);
+    }
+
+    .brand-svg {
+      height: 36px;
+      width: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .brand-tagline {
+      margin-top: 6px;
+      font-size: 12.5px;
+      letter-spacing: 0.015em;
+      color: var(--logo-secondary);
+    }
+
+    .brand-tagline strong {
+      font-weight: 600;
+      color: var(--logo-primary);
+    }
+
+    .season-subtitle {
+      margin-top: 12px;
+      font-size: 12.5px;
+      color: var(--subtitle-color);
+    }
+
+    .card-body {
+      position: relative;
+      padding: 24px 32px 28px;
+    }
+
+    .field {
+      margin-bottom: 18px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--label-color);
+      margin-bottom: 8px;
+    }
+
+    .input-wrap {
+      position: relative;
+    }
+
+    .input-wrap input {
+      width: 100%;
+      height: 44px;
+      border-radius: 11px;
+      border: 1px solid var(--input-border);
+      background: var(--input-bg);
+      padding: 0 14px;
+      font-size: 14.5px;
+      font-family: inherit;
+      color: var(--input-color);
+      outline: none;
+      transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+    }
+
+    .input-wrap input.has-toggle {
+      padding-right: 44px;
+    }
+
+    .input-wrap input::placeholder {
+      color: var(--placeholder-color);
+    }
+
+    .input-wrap input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--focus-ring);
+    }
+
+    .toggle-pass {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--toggle-color);
+      display: inline-flex;
       align-items: center;
       justify-content: center;
+      cursor: pointer;
+      transition: color 150ms ease, background-color 150ms ease;
     }
-    /* Logotipo iintec monocromo: la máscara toma la silueta del SVG y el
-       color lo aporta el tema (azul en claro, blanco puro en oscuro).
-       Sin soporte de mask se ve a color. */
-    .login-brand-logo {
-      height: 40px;
-      width: 273px;
-      flex-shrink: 0;
-      background-color: var(--accent-primary);
-      -webkit-mask: url("/img/logo-iintec.svg") no-repeat center / contain;
-      mask: url("/img/logo-iintec.svg") no-repeat center / contain;
+
+    .toggle-pass:hover {
+      color: var(--toggle-hover-color);
+      background: var(--toggle-hover-bg);
     }
-    [data-theme="dark"] .login-brand-logo {
-      background-color: #ffffff;
-    }
-    .login-body {
-      padding: 28px;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-    }
-    .login-alert {
+
+    .error-banner {
       display: none;
-      padding: 10px 14px;
-      border-radius: 4px;
-      font-size: 13px;
-      line-height: 1.4;
-      background: rgba(201, 25, 11, 0.15);
-      border: 1px solid var(--accent-danger);
-      color: #ff857a;
-    }
-    .login-alert.visible {
-      display: flex;
       align-items: center;
       gap: 8px;
-    }
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .form-group label {
+      margin-bottom: 16px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--error-border);
+      background: var(--error-bg);
+      color: var(--error-color);
       font-size: 13px;
-      font-weight: 600;
-      color: var(--text-main);
+      line-height: 1.4;
     }
-    .input-with-icon {
+
+    .error-banner.visible {
+      display: flex;
+    }
+
+    .submit-btn {
+      margin-top: 4px;
+      width: 100%;
+      height: 44px;
+      border: 0;
+      border-radius: 11px;
+      background: var(--btn-bg);
+      box-shadow: var(--btn-shadow);
+      color: #ffffff;
+      font-size: 14.5px;
+      font-weight: 600;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      cursor: pointer;
+      transition: transform 150ms ease, filter 180ms ease, opacity 180ms ease;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+      background: var(--btn-hover);
+    }
+
+    .submit-btn:active:not(:disabled) {
+      transform: scale(0.985);
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.78;
+      cursor: progress;
+    }
+
+    .card-footer {
       position: relative;
       display: flex;
       align-items: center;
-    }
-    .input-with-icon input {
-      width: 100%;
-      padding: 10px 38px 10px 12px;
-      font-size: 14px;
-      border: 1px solid var(--border-color);
-      border-radius: 4px;
-      background: var(--bg-input);
-      color: var(--text-main);
-      box-sizing: border-box;
-      outline: none;
-      transition: border-color 0.15s ease;
-    }
-    .input-with-icon input:focus {
-      border-color: var(--accent-primary);
-    }
-    .input-addon-btn {
-      position: absolute;
-      right: 8px;
-      background: none;
-      border: none;
-      color: var(--text-secondary);
-      cursor: pointer;
-      padding: 4px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .input-addon-btn:hover {
-      color: var(--text-main);
-    }
-    .login-footer {
-      padding: 14px 28px;
-      background: var(--bg-card-header);
-      border-top: 1px solid var(--border-color);
-      display: flex;
       justify-content: space-between;
-      align-items: center;
-      font-size: 11px;
-      color: var(--text-muted);
+      gap: 16px;
+      padding: 15px 32px;
+      border-top: 1px solid var(--divider-color);
+      background: var(--footer-bg);
+      font-size: 12px;
+      color: var(--footer-color);
+    }
+
+    .ip-meta {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ip-meta span {
+      color: var(--ip-label-color);
+    }
+
+    .ip-meta strong {
+      color: var(--ip-value-color);
+      font-weight: 600;
+    }
+
+    .icon {
+      display: inline-block;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    .icon-sm {
+      width: 18px;
+      height: 18px;
+    }
+
+    @keyframes cardReveal {
+      from { opacity: 0; transform: translateY(14px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .login-card, .verify-border::before { animation: none; }
+      .specular-surface, .specular-rim { display: none; }
     }
   </style>
 </head>
-<body class="login-page">
-
-  <!-- Iconos SVG Inline (100% Offline) -->
-  <svg style="display:none;">
+<body>
+  <!-- Iconos SVG Inline (100% Offline, sin uso de innerHTML) -->
+  <svg style="display:none;" aria-hidden="true">
     <defs>
-      <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
-      <symbol id="icon-eye" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
-      <symbol id="icon-eye-off" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></symbol>
-      <symbol id="icon-alert-triangle" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
-      <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></symbol>
+      <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></symbol>
+      <symbol id="icon-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></symbol>
+      <symbol id="icon-eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"></path><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"></path><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"></path><path d="m2 2 20 20"></path></symbol>
+      <symbol id="icon-alert-triangle" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></symbol>
+      <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></symbol>
+      <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></symbol>
     </defs>
   </svg>
 
-  <div class="login-container">
-      <div class="login-card">
-        <canvas class="login-fx" aria-hidden="true"></canvas>
-        <div class="login-header">
-        <div class="login-brand">
-          <img class="login-brand-logo" src="/img/logo-iintec.svg?v=%%asset_version%%" alt="iintec" width="273" height="40">
-        </div>
-      </div>
+  <canvas id="season-canvas" aria-hidden="true"></canvas>
 
-      <div class="login-body">
-        <div id="login-alert" class="login-alert %%error_visible%%">
-          <svg class="icon icon-sm" style="flex-shrink:0;"><use href="#icon-alert-triangle"></use></svg>
-          <span id="login-alert-text">%%error_text%%</span>
-        </div>
+  <button type="button" id="theme-toggle-btn" class="theme-toggle" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema claro/oscuro">
+    <svg class="icon icon-sm" id="theme-toggle-icon" aria-hidden="true"><use id="theme-toggle-use" href="#icon-sun"></use></svg>
+  </button>
 
-        <form id="login-form" method="POST" action="/login">
-          <input type="hidden" name="csrf_token" id="csrf_token" value="%%csrf_token%%">
-          <div class="form-group" style="margin-bottom:16px;">
+  <div class="viewport">
+    <main id="login-card" class="login-card">
+      <div class="card-sheen" aria-hidden="true"></div>
+      <div class="specular-surface" aria-hidden="true"></div>
+      <div class="specular-rim" aria-hidden="true"></div>
+      <div id="verify-border" class="verify-border" aria-hidden="true"></div>
+
+      <header class="card-header">
+        <svg class="brand-svg" viewBox="0 0 214 38" role="img" aria-label="IINTEC">
+          <defs>
+            <linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop id="brandStopA" offset="0%" stop-color="#38bdf8" />
+              <stop id="brandStopB" offset="100%" stop-color="#0ea5e9" />
+            </linearGradient>
+          </defs>
+          <rect x="8" y="6" width="5.2" height="26" rx="1.6" fill="url(#brandGrad)" />
+          <rect x="25" y="6" width="5.2" height="26" rx="1.6" fill="url(#brandGrad)" />
+          <path d="M44 32V6h5.2l15.4 17.6V6h5.2v26h-4.9L49.2 14.1V32H44Z" fill="url(#brandGrad)" />
+          <path d="M82 6h25.5v4.6H97.3V32h-5.2V10.6H82V6Z" fill="url(#brandGrad)" />
+          <path d="M119.5 6h22.5v4.6h-17.3v5.9h15.2v4.5h-15.2v6.4h17.8V32h-23V6Z" fill="url(#brandGrad)" />
+          <path d="M174.5 11.4c-2.2-1.1-4.8-1.6-7.7-1.6-6.2 0-10.3 3.7-10.3 9.2s4.1 9.2 10.3 9.2c3 0 5.6-.6 7.8-1.7v4.7c-2.3 1-5.1 1.5-8.2 1.5-9.4 0-15.4-5.4-15.4-13.7s6.1-13.7 15.5-13.7c3 0 5.7.5 8 1.5v4.6Z" fill="url(#brandGrad)" />
+          <g id="brandReg" transform="translate(185, 22)" fill="#38bdf8" opacity="0.9">
+            <circle cx="5.5" cy="5.5" r="4.8" fill="none" stroke="currentColor" stroke-width="1.05" />
+            <text x="5.5" y="7.8" text-anchor="middle" font-size="6.4" font-weight="700" font-family="system-ui, sans-serif" fill="currentColor">R</text>
+          </g>
+        </svg>
+        <p class="brand-tagline">Integración e Innovación en <strong>Tecnologías</strong></p>
+        <p id="season-subtitle" class="season-subtitle">Acceso seguro al servidor de respaldos y archivos</p>
+      </header>
+
+      <div class="card-body">
+        <form id="login-form" action="/login" method="POST" novalidate>
+          <input type="hidden" name="csrf_token" id="csrf_token" value="%%csrf_token%%" />
+
+          <div class="field">
             <label for="username">Usuario del sistema:</label>
-            <div class="input-with-icon">
-              <input type="text" id="username" name="username" required autofocus placeholder="ej. sistemas o administrador" autocomplete="username">
+            <div class="input-wrap">
+              <input id="username" name="username" type="text" autocomplete="username" placeholder="ej. sistemas o administrador" autofocus required />
             </div>
           </div>
 
-          <div class="form-group" style="margin-bottom:20px;">
+          <div class="field">
             <label for="password">Contraseña:</label>
-            <div class="input-with-icon">
-              <input type="password" id="password" name="password" required placeholder="Contraseña de acceso" autocomplete="current-password">
-              <button type="button" class="input-addon-btn" id="btn-toggle-pass" title="Mostrar/ocultar contraseña" onclick="togglePassVisibility()">
-                <svg class="icon icon-sm" id="icon-pass-toggle"><use href="#icon-eye"></use></svg>
+            <div class="input-wrap">
+              <input id="password" name="password" type="password" class="has-toggle" autocomplete="current-password" placeholder="Contraseña de acceso" required />
+              <button type="button" id="btn-toggle-pass" class="toggle-pass" title="Mostrar/ocultar contraseña" aria-label="Mostrar contraseña">
+                <svg class="icon icon-sm" id="icon-pass-toggle" aria-hidden="true"><use id="pass-toggle-use" href="#icon-eye"></use></svg>
               </button>
             </div>
           </div>
 
-          <button type="submit" class="btn btn-primary" id="btn-submit" style="width:100%; justify-content:center; padding:10px;">
-            <svg class="icon"><use href="#icon-lock"></use></svg>
-            <span>Iniciar sesión</span>
+          <div id="login-alert" class="error-banner %%error_visible%%" role="alert">
+            <svg class="icon" width="16" height="16" aria-hidden="true"><use href="#icon-alert-triangle"></use></svg>
+            <span id="login-alert-text">%%error_text%%</span>
+          </div>
+
+          <button type="submit" id="btn-submit" class="submit-btn">
+            <svg class="icon" width="16" height="16" aria-hidden="true"><use href="#icon-lock"></use></svg>
+            <span id="submit-label">Iniciar sesión</span>
           </button>
         </form>
       </div>
 
-      <div class="login-footer">
-        <span>IP: <strong>%%safeServerIp%%</strong></span>
+      <footer class="card-footer">
+        <span class="ip-meta"><span>IP:</span> <strong>%%safeServerIp%%</strong></span>
         <span>Debian 13 (Trixie)</span>
-      </div>
-    </div>
+      </footer>
+    </main>
   </div>
 
   <script>
-    function togglePassVisibility() {
-      const pass = document.getElementById('password');
-      const icon = document.getElementById('icon-pass-toggle');
-      if (pass.type === 'password') {
-        pass.type = 'text';
-        icon.innerHTML = '<use href="#icon-eye-off"></use>';
-      } else {
-        pass.type = 'password';
-        icon.innerHTML = '<use href="#icon-eye"></use>';
-      }
-    }
+    (function () {
+      'use strict';
 
-    /* Efecto cursor spotlight + glowing border sobre la tarjeta de acceso. */
-    (function() {
-      const card = document.querySelector('.login-card');
-      if (!card || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      card.addEventListener('pointermove', function(e) {
-        const rect = card.getBoundingClientRect();
-        card.style.setProperty('--mx', (e.clientX - rect.left) + 'px');
-        card.style.setProperty('--my', (e.clientY - rect.top) + 'px');
+      var THEMES = {
+        normal: {
+          name: 'Estándar Moderno',
+          subtitle: 'Acceso seguro al servidor de respaldos y archivos',
+          sky: ['#060d19', '#0b192e', '#0f2440'],
+          lightSky: ['#d6e6fa', '#e6f0fc', '#f4f8fe'],
+          cardGlow: 'rgba(30, 109, 229, 0.24)',
+          lightCardGlow: 'rgba(37, 99, 235, 0.14)',
+          cardBg: 'rgba(9, 17, 32, 0.72)',
+          lightCardBg: 'rgba(255, 255, 255, 0.78)',
+          buttonBg: 'linear-gradient(135deg, #1d6ce5 0%, #0ea5e9 100%)',
+          buttonHoverBg: 'linear-gradient(135deg, #2577f2 0%, #38bdf8 100%)',
+          buttonShadow: '0 10px 28px -8px rgba(30, 109, 229, 0.55)',
+          focusRing: 'rgba(56, 189, 248, 0.45)',
+          lightFocusRing: 'rgba(29, 108, 229, 0.24)',
+          accentHex: '#38bdf8',
+          lightAccentHex: '#1d6ce5',
+          logoPrimary: '#38bdf8',
+          logoSecondary: '#93c5fd',
+          lightLogoPrimary: '#1d6ce5',
+          lightLogoStopB: '#0284c7',
+          lightLogoSecondary: '#475569'
+        },
+        anio_nuevo: {
+          name: 'Año Nuevo',
+          subtitle: 'Feliz Año Nuevo · Acceso al servidor NAS',
+          sky: ['#050915', '#0f162b', '#1c2136'],
+          lightSky: ['#dfe7fb', '#eef2ff', '#fef6e4'],
+          cardGlow: 'rgba(234, 179, 8, 0.20)',
+          lightCardGlow: 'rgba(217, 119, 6, 0.14)',
+          cardBg: 'rgba(11, 16, 32, 0.74)',
+          lightCardBg: 'rgba(255, 255, 255, 0.80)',
+          buttonBg: 'linear-gradient(135deg, #b48324 0%, #d4a238 100%)',
+          buttonHoverBg: 'linear-gradient(135deg, #c8942d 0%, #e5b74d 100%)',
+          buttonShadow: '0 10px 28px -8px rgba(212, 162, 56, 0.48)',
+          focusRing: 'rgba(253, 224, 130, 0.45)',
+          lightFocusRing: 'rgba(180, 131, 36, 0.26)',
+          accentHex: '#fde68a',
+          lightAccentHex: '#b45309',
+          logoPrimary: '#5cc8ff',
+          logoSecondary: '#cbd5e1',
+          lightLogoPrimary: '#1d4ed8',
+          lightLogoStopB: '#0369a1',
+          lightLogoSecondary: '#475569'
+        },
+        reyes: {
+          name: 'Día de Reyes',
+          subtitle: 'Noche de Reyes · Acceso al servidor NAS',
+          sky: ['#050816', '#0c1535', '#19234d'],
+          lightSky: ['#dbeafe', '#e0e7ff', '#f3e8ff'],
+          cardGlow: 'rgba(217, 169, 78, 0.22)',
+          lightCardGlow: 'rgba(59, 130, 246, 0.14)',
+          cardBg: 'rgba(10, 15, 36, 0.74)',
+          lightCardBg: 'rgba(255, 255, 255, 0.79)',
+          buttonBg: 'linear-gradient(135deg, #1e56c5 0%, #3b82f6 100%)',
+          buttonHoverBg: 'linear-gradient(135deg, #2563eb 0%, #60a5fa 100%)',
+          buttonShadow: '0 10px 28px -8px rgba(59, 130, 246, 0.50)',
+          focusRing: 'rgba(234, 193, 103, 0.45)',
+          lightFocusRing: 'rgba(37, 99, 235, 0.24)',
+          accentHex: '#eac167',
+          lightAccentHex: '#1e56c5',
+          logoPrimary: '#60a5fa',
+          logoSecondary: '#cbd5e1',
+          lightLogoPrimary: '#1e40af',
+          lightLogoStopB: '#2563eb',
+          lightLogoSecondary: '#475569'
+        },
+        san_valentin: {
+          name: 'Amor y Amistad',
+          subtitle: 'Febrero · Acceso al servidor NAS',
+          sky: ['#13060d', '#240b19', '#341122'],
+          lightSky: ['#ffe4e6', '#fff1f2', '#fce7f3'],
+          cardGlow: 'rgba(225, 29, 72, 0.22)',
+          lightCardGlow: 'rgba(225, 29, 72, 0.13)',
+          cardBg: 'rgba(24, 9, 18, 0.74)',
+          lightCardBg: 'rgba(255, 255, 255, 0.80)',
+          buttonBg: 'linear-gradient(135deg, #be123c 0%, #e11d48 100%)',
+          buttonHoverBg: 'linear-gradient(135deg, #d61b48 0%, #f43f5e 100%)',
+          buttonShadow: '0 10px 28px -8px rgba(225, 29, 72, 0.50)',
+          focusRing: 'rgba(251, 113, 133, 0.45)',
+          lightFocusRing: 'rgba(225, 29, 72, 0.24)',
+          accentHex: '#fb7185',
+          lightAccentHex: '#be123c',
+          logoPrimary: '#5cc8ff',
+          logoSecondary: '#cbd5e1',
+          lightLogoPrimary: '#be123c',
+          lightLogoStopB: '#e11d48',
+          lightLogoSecondary: '#475569'
+        },
+        primavera: {
+          name: 'Primavera Jacarandas',
+          subtitle: 'Primavera en México · Acceso al servidor NAS',
+          sky: ['#110d24', '#221843', '#3b2656'],
+          lightSky: ['#ede9fe', '#f3e8ff', '#fdf2f8'],
+          cardGlow: 'rgba(139, 92, 246, 0.25)',
+          lightCardGlow: 'rgba(124, 58, 237, 0.14)',
+          cardBg: 'rgba(18, 14, 38, 0.72)',
+          lightCardBg: 'rgba(255, 255, 255, 0.79)',
+          buttonBg: 'linear-gradient(135deg, #6d28d9 0%, #7c3aed 100%)',
+          buttonHoverBg: 'linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%)',
+          buttonShadow: '0 10px 28px -8px rgba(124, 58, 237, 0.52)',
+          focusRing: 'rgba(167, 139, 250, 0.48)',
+          lightFocusRing: 'rgba(124, 58, 237, 0.24)',
+          accentHex: '#c4b5fd',
+          lightAccentHex: '#6d28d9',
+          logoPrimary: '#5cc8ff',
+          logoSecondary: '#cbd5e1',
+          lightLogoPrimary: '#5b21b6',
+          lightLogoStopB: '#7c3aed',
+          lightLogoSecondary: '#475569'
+        },
+        sysadmin: {
+          name: 'Día del SysAdmin',
+          subtitle: 'Día del Administrador de Sistemas · Debian NAS',
+          sky: ['#070a12', '#101422', '#1b1220'],
+          lightSky: ['#e2e8f0', '#eef2f7', '#fce7f3'],
+          cardGlow: 'rgba(196, 30, 86, 0.20)',
+          lightCardGlow: 'rgba(190, 11, 61, 0.12)',
+          cardBg: 'rgba(11, 14, 26, 0.76)',
+          lightCardBg: 'rgba(255, 255, 255, 0.80)',
+          buttonBg: 'linear-gradient(135deg, #a80030 0%, #c81d52 100%)',
+          buttonHoverBg: 'linear-gradient(135deg, #be0b3d 0%, #dd2b62 100%)',
+          buttonShadow: '0 10px 28px -8px rgba(196, 30, 86, 0.50)',
+          focusRing: 'rgba(56, 189, 248, 0.45)',
+          lightFocusRing: 'rgba(168, 0, 48, 0.24)',
+          accentHex: '#38bdf8',
+          lightAccentHex: '#a80030',
+          logoPrimary: '#38bdf8',
+          logoSecondary: '#cbd5e1',
+          lightLogoPrimary: '#a80030',
+          lightLogoStopB: '#c81d52',
+          lightLogoSecondary: '#475569'
+        },
+        independencia: {
+          name: 'Fiestas Patrias',
+          subtitle: 'Mes Patrio en México · Acceso al servidor NAS',
+          sky: ['#050b12', '#09181d', '#0f2126'],
+          lightSky: ['#dcfce7', '#ecfdf5', '#f0fdfa'],
+          cardGlow: 'rgba(16, 185, 129, 0.20)',
+          lightCardGlow: 'rgba(5, 150, 105, 0.13)',
+          cardBg: 'rgba(8, 17, 22, 0.74)',
+          lightCardBg: 'rgba(255, 255, 255, 0.80)',
+          buttonBg: 'linear-gradient(135deg, #047857 0%, #059669 100%)',
+          buttonHoverBg: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+          buttonShadow: '0 10px 28px -8px rgba(5, 150, 105, 0.48)',
+          focusRing: 'rgba(52, 211, 153, 0.45)',
+          lightFocusRing: 'rgba(5, 150, 105, 0.24)',
+          accentHex: '#34d399',
+          lightAccentHex: '#047857',
+          logoPrimary: '#5cc8ff',
+          logoSecondary: '#cbd5e1',
+          lightLogoPrimary: '#047857',
+          lightLogoStopB: '#059669',
+          lightLogoSecondary: '#475569'
+        },
+        dia_muertos: {
+          name: 'Día de Muertos',
+          subtitle: 'Día de Muertos · Acceso al servidor NAS',
+          sky: ['#0d0615', '#1d0d29', '#31141f'],
+          lightSky: ['#ffedd5', '#fef3c7', '#fae8ff'],
+          cardGlow: 'rgba(249, 115, 22, 0.24)',
+          lightCardGlow: 'rgba(234, 88, 12, 0.14)',
+          cardBg: 'rgba(20, 10, 26, 0.75)',
+          lightCardBg: 'rgba(255, 255, 255, 0.80)',
+          buttonBg: 'linear-gradient(135deg, #c2410c 0%, #ea580c 100%)',
+          buttonHoverBg: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)',
+          buttonShadow: '0 10px 28px -8px rgba(234, 88, 12, 0.52)',
+          focusRing: 'rgba(251, 146, 60, 0.48)',
+          lightFocusRing: 'rgba(234, 88, 12, 0.24)',
+          accentHex: '#fb923c',
+          lightAccentHex: '#c2410c',
+          logoPrimary: '#5cc8ff',
+          logoSecondary: '#cbd5e1',
+          lightLogoPrimary: '#c2410c',
+          lightLogoStopB: '#7e22ce',
+          lightLogoSecondary: '#475569'
+        },
+        navidad: {
+          name: 'Navidad y Posadas',
+          subtitle: 'Temporada Navideña · Acceso al servidor NAS',
+          sky: ['#050d1c', '#0b1d36', '#142c4a'],
+          lightSky: ['#dbeafe', '#e0f2fe', '#f8fafc'],
+          cardGlow: 'rgba(56, 189, 248, 0.22)',
+          lightCardGlow: 'rgba(2, 132, 199, 0.14)',
+          cardBg: 'rgba(8, 18, 35, 0.73)',
+          lightCardBg: 'rgba(255, 255, 255, 0.80)',
+          buttonBg: 'linear-gradient(135deg, #1d6ce5 0%, #0284c7 100%)',
+          buttonHoverBg: 'linear-gradient(135deg, #2577f2 0%, #0ea5e9 100%)',
+          buttonShadow: '0 10px 28px -8px rgba(29, 108, 229, 0.52)',
+          focusRing: 'rgba(125, 211, 252, 0.48)',
+          lightFocusRing: 'rgba(2, 132, 199, 0.24)',
+          accentHex: '#fde68a',
+          lightAccentHex: '#0284c7',
+          logoPrimary: '#38bdf8',
+          logoSecondary: '#bae6fd',
+          lightLogoPrimary: '#1d6ce5',
+          lightLogoStopB: '#0284c7',
+          lightLogoSecondary: '#475569'
+        }
+      };
+
+      function isLastFridayOfJuly(year, month, day) {
+        if (month !== 7) return false;
+        return new Date(Date.UTC(year, 6, day)).getUTCDay() === 5 && day + 7 > 31;
+      }
+
+      // Prueba cualquier tema con ?season=independencia, navidad, dia_muertos, reyes, primavera, san_valentin, anio_nuevo, sysadmin o normal
+      function detectMexicoSeason() {
+        var params = new URLSearchParams(window.location.search);
+        var forced = params.get('season');
+        if (forced && THEMES[forced]) return forced;
+
+        var now = new Date();
+        var year = now.getFullYear(), month = now.getMonth() + 1, day = now.getDate();
+        try {
+          var parts = new Intl.DateTimeFormat('es-MX', {
+            timeZone: 'America/Mexico_City', year: 'numeric', month: 'numeric', day: 'numeric'
+          }).formatToParts(now);
+          for (var i = 0; i < parts.length; i++) {
+            if (parts[i].type === 'year') year = Number(parts[i].value);
+            if (parts[i].type === 'month') month = Number(parts[i].value);
+            if (parts[i].type === 'day') day = Number(parts[i].value);
+          }
+        } catch (e) {}
+
+        if ((month === 12 && day === 31) || (month === 1 && day >= 1 && day <= 2)) return 'anio_nuevo';
+        if (month === 1 && day >= 3 && day <= 7) return 'reyes';
+        if (month === 2 && day >= 10 && day <= 15) return 'san_valentin';
+        if ((month === 3 && day >= 18) || (month === 4 && day <= 20)) return 'primavera';
+        if (isLastFridayOfJuly(year, month, day)) return 'sysadmin';
+        if (month === 9 && day >= 1 && day <= 17) return 'independencia';
+        if ((month === 10 && day >= 24) || (month === 11 && day <= 4)) return 'dia_muertos';
+        if (month === 12 && day <= 30) return 'navidad';
+        return 'normal';
+      }
+
+      var activeSeason = detectMexicoSeason();
+      var cfg = THEMES[activeSeason] || THEMES.normal;
+
+      function currentThemeMode() {
+        return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+      }
+
+      var isLight = currentThemeMode() === 'light';
+
+      function syncSeasonThemeVars() {
+        isLight = currentThemeMode() === 'light';
+        var root = document.documentElement.style;
+        var accent = isLight ? cfg.lightAccentHex : cfg.accentHex;
+        var logoPrimary = isLight ? cfg.lightLogoPrimary : cfg.logoPrimary;
+        var logoStopB = isLight ? cfg.lightLogoStopB : '#0ea5e9';
+        var logoSecondary = isLight ? cfg.lightLogoSecondary : cfg.logoSecondary;
+
+        root.setProperty('--card-bg', isLight ? cfg.lightCardBg : cfg.cardBg);
+        root.setProperty('--accent', accent);
+        root.setProperty('--focus-ring', isLight ? cfg.lightFocusRing : cfg.focusRing);
+        root.setProperty('--btn-bg', cfg.buttonBg);
+        root.setProperty('--btn-hover', cfg.buttonHoverBg);
+        root.setProperty('--btn-shadow', cfg.buttonShadow);
+        root.setProperty('--logo-primary', logoPrimary);
+        root.setProperty('--logo-secondary', logoSecondary);
+
+        var stopA = document.getElementById('brandStopA');
+        if (stopA) stopA.setAttribute('stop-color', logoPrimary);
+        var stopB = document.getElementById('brandStopB');
+        if (stopB) stopB.setAttribute('stop-color', logoStopB);
+        var reg = document.getElementById('brandReg');
+        if (reg) reg.setAttribute('fill', logoPrimary);
+
+        var themeUse = document.getElementById('theme-toggle-use');
+        if (themeUse) themeUse.setAttribute('href', isLight ? '#icon-moon' : '#icon-sun');
+        var themeBtn = document.getElementById('theme-toggle-btn');
+        if (themeBtn) {
+          var nextLabel = isLight ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro';
+          themeBtn.setAttribute('title', nextLabel);
+          themeBtn.setAttribute('aria-label', nextLabel);
+        }
+      }
+
+      var subEl = document.getElementById('season-subtitle');
+      if (subEl) subEl.textContent = cfg.subtitle;
+      syncSeasonThemeVars();
+
+      var cardEl = document.getElementById('login-card');
+      cardEl.addEventListener('mousemove', function (e) {
+        var r = cardEl.getBoundingClientRect();
+        cardEl.style.setProperty('--mx', (e.clientX - r.left).toFixed(1) + 'px');
+        cardEl.style.setProperty('--my', (e.clientY - r.top).toFixed(1) + 'px');
+        cardEl.style.setProperty('--sheen-opacity', '1');
       }, { passive: true });
-      card.addEventListener('pointerenter', function() {
-        card.style.setProperty('--spot-active', '1');
-      });
-      card.addEventListener('pointerleave', function() {
-        card.style.setProperty('--spot-active', '0');
-      });
-    })();
+      cardEl.addEventListener('mouseleave', function () {
+        cardEl.style.setProperty('--sheen-opacity', '0');
+      }, { passive: true });
 
-    /* Polvo estelar: particulas que siguen al puntero sobre la tarjeta. */
-    (function() {
-      const canvas = document.querySelector('.login-fx');
-      const cardFx = document.querySelector('.login-card');
-      if (!canvas || !cardFx || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const ctx = canvas.getContext('2d');
-      const dpr = window.devicePixelRatio || 1;
-      const MAX_PARTICLES = 90;
-      let particles = [];
-      let rafId = null;
-      let lastTs = 0;
-      let lastX = null;
-      let lastY = null;
+      var passInput = document.getElementById('password');
+      var toggleBtn = document.getElementById('btn-toggle-pass');
+      var passToggleUse = document.getElementById('pass-toggle-use');
+      toggleBtn.addEventListener('click', function () {
+        var visible = passInput.type === 'text';
+        passInput.type = visible ? 'password' : 'text';
+        toggleBtn.setAttribute('aria-label', visible ? 'Mostrar contraseña' : 'Ocultar contraseña');
+        if (passToggleUse) {
+          passToggleUse.setAttribute('href', visible ? '#icon-eye' : '#icon-eye-off');
+        }
+      });
 
-      function resize() {
-        canvas.width = Math.round(cardFx.clientWidth * dpr);
-        canvas.height = Math.round(cardFx.clientHeight * dpr);
+      var form = document.getElementById('login-form');
+      var userInput = document.getElementById('username');
+      var submitBtn = document.getElementById('btn-submit');
+      var alertBox = document.getElementById('login-alert');
+      var alertText = document.getElementById('login-alert-text');
+      var verifyBorder = document.getElementById('verify-border');
+      var submitLabel = document.getElementById('submit-label');
+
+      function setSubmittingState(busy) {
+        submitBtn.disabled = busy;
+        if (busy) {
+          verifyBorder.classList.add('is-active');
+          submitLabel.textContent = 'Verificando acceso...';
+        } else {
+          verifyBorder.classList.remove('is-active');
+          submitLabel.textContent = 'Iniciar sesión';
+        }
       }
-      resize();
-      new ResizeObserver(resize).observe(cardFx);
 
-      function spawn(x, y) {
-        const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-        const rgb = dark ? '255,255,255' : '56,189,248';
-        const n = 1 + (Math.random() < 0.35 ? 1 : 0);
-        for (let i = 0; i < n; i++) {
-          if (particles.length >= MAX_PARTICLES) particles.shift();
-          particles.push({
-            x: (x + (Math.random() * 6 - 3)) * dpr,
-            y: (y + (Math.random() * 6 - 3)) * dpr,
-            vx: (Math.random() * 0.3 - 0.15) * dpr,
-            vy: (Math.random() * 0.2 - 0.25) * dpr,
-            r: (0.8 + Math.random() * 1.2) * dpr,
-            life: 500 + Math.random() * 400,
-            age: 0,
-            alpha: 0.5 + Math.random() * 0.35,
-            rgb: rgb
+      function showFormError(msg) {
+        alertText.textContent = msg;
+        alertBox.classList.add('visible');
+      }
+
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var user = userInput.value.trim();
+        var pass = passInput.value;
+
+        if (!user || !pass) {
+          showFormError(!user
+            ? 'Ingresa un usuario del sistema para continuar.'
+            : 'Ingresa la contraseña de acceso.');
+          return;
+        }
+
+        alertBox.classList.remove('visible');
+        setSubmittingState(true);
+
+        try {
+          var csrfEl = document.getElementById('csrf_token');
+          var res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              'X-CSRF-Token': csrfEl ? csrfEl.value : ''
+            },
+            body: JSON.stringify({ username: user, password: pass })
+          });
+
+          var data = {};
+          try {
+            data = await res.json();
+          } catch (parseErr) {
+            data = {};
+          }
+
+          if (res.ok && data.success) {
+            window.location.href = '/';
+            return;
+          }
+
+          setSubmittingState(false);
+          showFormError(data.error || 'Credenciales inválidas. Verifica usuario y contraseña.');
+        } catch (err) {
+          // Fallback a envío de formulario estándar si fetch fallara
+          form.submit();
+        }
+      });
+
+      // Motor HTML5 Canvas 2D — Fondo arquitectónico de Site + 9 escenas de temporada (0 CDN)
+      var canvas = document.getElementById('season-canvas');
+      var ctx = canvas.getContext('2d', { alpha: false });
+      var w = 0, h = 0, dpr = 1, elapsed = 0, lastTime = performance.now();
+      var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var mouse = { x: 0, y: 0, vx: 0, vy: 0, active: false };
+      var rand = function (a, b) { return a + Math.random() * (b - a); };
+
+      var themeBtn = document.getElementById('theme-toggle-btn');
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var next = currentThemeMode() === 'light' ? 'dark' : 'light';
+          document.documentElement.setAttribute('data-theme', next);
+          try {
+            localStorage.setItem('nas_theme', next);
+          } catch (e) {}
+          syncSeasonThemeVars();
+          if (reducedMotion) render(0.016);
+        });
+      }
+
+      var stars = [], flakes = [], bokehs = [], petals = [], motes = [], lanterns = [], embers = [], butterflies = [], goldGlints = [], fiberRails = [], backupArcs = [];
+      var rockets = [], sparks = [], flashes = [], sleighSparks = [];
+      var nextRocket = 0.7, meteor = { active: false }, meteorCd = 4.5;
+
+      function seedActors() {
+        stars = []; flakes = []; bokehs = []; petals = []; motes = []; lanterns = []; embers = []; butterflies = []; goldGlints = []; fiberRails = []; backupArcs = [];
+        rockets = []; sparks = []; flashes = []; sleighSparks = [];
+        var i;
+
+        var arcCount = w < 640 ? 4 : 6;
+        for (i = 0; i < arcCount; i++) {
+          var left = i % 2 === 0;
+          backupArcs.push({
+            sx: left ? rand(w * 0.04, w * 0.28) : rand(w * 0.72, w * 0.96),
+            sy: rand(h * 0.16, h * 0.85),
+            cx: w * 0.5 + rand(-w * 0.12, w * 0.12),
+            cy: rand(h * 0.08, h * 0.48),
+            ex: left ? rand(w * 0.72, w * 0.96) : rand(w * 0.04, w * 0.28),
+            ey: rand(h * 0.16, h * 0.85),
+            p: rand(0, 1),
+            sp: rand(0.18, 0.34),
+            a: rand(0.18, 0.34),
+            hue: i % 3 === 0 ? '56, 189, 248' : '99, 179, 237'
           });
         }
-        if (rafId === null) {
-          lastTs = performance.now();
-          rafId = requestAnimationFrame(tick);
+
+        if (activeSeason === 'normal') {
+          var mc = Math.min(55, Math.max(24, Math.floor((w * h) / 28000)));
+          for (i = 0; i < mc; i++) motes.push({ x: rand(0, w), y: rand(0, h), z: rand(0.25, 1), r: rand(1.1, 2.5), vx: rand(-6, 6), vy: rand(-14, -4), alpha: rand(0.16, 0.48), phase: rand(0, 6.28), hue: i % 3 === 0 ? '56, 189, 248' : '148, 197, 255' });
+        } else if (activeSeason === 'anio_nuevo') {
+          var sc = Math.min(130, Math.floor((w * h) / 14000));
+          for (i = 0; i < sc; i++) stars.push({ x: rand(0, w), y: rand(0, h * 0.85), r: rand(0.6, 1.8), a: rand(0.22, 0.8), sp: rand(1, 2.8), ph: rand(0, 6.28), tint: Math.random() > 0.45 ? '253,224,130' : '226,232,240' });
+          for (i = 0; i < 16; i++) { var warm = i % 3 !== 0; bokehs.push({ x: rand(0, w), y: rand(0, h), r: rand(22, 68), vx: rand(-3, 3), vy: rand(-12, -5), a: rand(0.035, 0.095), c: warm ? '245,158,11' : '56,189,248', rim: warm ? '253,230,138' : '186,230,253' }); }
+          for (i = 0; i < 55; i++) motes.push({ x: rand(0, w), y: rand(0, h), z: rand(0.3, 1), r: rand(1, 2.4), vx: rand(-5, 5), vy: rand(-30, -12), alpha: rand(0.25, 0.72), phase: rand(0, 6.28), hue: '253,224,130' });
+          for (i = 0; i < 12; i++) goldGlints.push({ x: rand(w * 0.06, w * 0.94), y: rand(h * 0.08, h * 0.78), life: rand(0, 2.4), maxLife: rand(1.8, 3.2), delay: rand(0, 1.5), size: rand(7, 15) });
+        } else if (activeSeason === 'reyes') {
+          var rsc = Math.min(130, Math.floor((w * h) / 14000));
+          for (i = 0; i < rsc; i++) stars.push({ x: rand(0, w), y: rand(0, h * 0.8), r: rand(0.6, 2), a: rand(0.24, 0.85), sp: rand(1.2, 3), ph: rand(0, 6.28), tint: i % 4 === 0 ? '253,224,130' : '226,232,240' });
+          for (i = 0; i < 14; i++) lanterns.push({ x: rand(w * 0.08, w * 0.92), y: rand(h * 0.25, h * 0.95), z: rand(0.35, 1), vy: rand(8, 20), sw: rand(0, 6.28) });
+        } else if (activeSeason === 'san_valentin') {
+          for (i = 0; i < 14; i++) bokehs.push({ x: rand(0, w), y: rand(0, h), r: rand(26, 72), vx: rand(-4, 4), vy: rand(-9, -3), a: rand(0.04, 0.1), c: i % 2 === 0 ? '244,63,94' : '251,146,60', rim: '254,205,211', ph: rand(0, 6.28) });
+          for (i = 0; i < 36; i++) petals.push({ shape: 'rose', x: rand(-40, w + 40), y: rand(-40, h), z: rand(0.3, 1), size: rand(6, 13), vx: rand(8, 22), vy: rand(12, 28), rx: rand(0, 6.28), ry: rand(0, 6.28), rz: rand(0, 6.28), vrx: rand(-1.5, 1.5), vry: rand(-1.3, 1.3), vrz: rand(-0.9, 0.9), sp: rand(0, 6.28), ss: rand(0.8, 1.6), c: ['#f43f5e', '#e11d48', '#fb7185', '#fda4af'][i % 4], h: '#fecdd3' });
+        } else if (activeSeason === 'primavera') {
+          for (i = 0; i < 48; i++) petals.push({ shape: i % 3 === 0 ? 'cherry' : 'jacaranda', x: rand(-40, w + 40), y: rand(-40, h), z: rand(0.3, 1), size: rand(5.5, 12.5), vx: rand(12, 30), vy: rand(14, 30), rx: rand(0, 6.28), ry: rand(0, 6.28), rz: rand(0, 6.28), vrx: rand(-1.6, 1.6), vry: rand(-1.4, 1.4), vrz: rand(-1.1, 1.1), sp: rand(0, 6.28), ss: rand(0.8, 1.7), c: i % 3 === 0 ? '#f9a8d4' : ['#a78bfa', '#c4b5fd', '#8b5cf6'][i % 3], h: '#f5f3ff' });
+          for (i = 0; i < 30; i++) motes.push({ x: rand(0, w), y: rand(0, h), z: rand(0.3, 1), r: rand(1, 2.2), vx: rand(4, 14), vy: rand(-6, 6), alpha: rand(0.22, 0.55), phase: rand(0, 6.28), hue: '253,224,130' });
+        } else if (activeSeason === 'sysadmin') {
+          for (i = 0; i < 10; i++) fiberRails.push({ y: h * (0.12 + (i / 10) * 0.76), x: rand(0, w), len: rand(80, 180), sp: rand(85, 200), dir: i % 2 === 0 ? 1 : -1, tint: i % 3 === 0 ? '215,38,96' : '56,189,248', a: rand(0.3, 0.65) });
+          for (i = 0; i < 36; i++) motes.push({ x: rand(0, w), y: rand(0, h), z: rand(0.3, 1), r: rand(1, 2.2), vx: rand(-4, 4), vy: rand(-14, -4), alpha: rand(0.2, 0.5), phase: rand(0, 6.28), hue: i % 3 === 0 ? '215,38,96' : '56,189,248' });
+        } else if (activeSeason === 'independencia') {
+          for (i = 0; i < 85; i++) stars.push({ x: rand(0, w), y: rand(0, h * 0.78), r: rand(0.6, 1.6), a: rand(0.2, 0.68), sp: rand(1, 2.4), ph: rand(0, 6.28), tint: '226,232,240' });
+        } else if (activeSeason === 'dia_muertos') {
+          for (i = 0; i < 38; i++) petals.push({ shape: 'cempasuchil', x: rand(-40, w + 40), y: rand(-40, h), z: rand(0.3, 1), size: rand(6, 13.5), vx: rand(10, 26), vy: rand(13, 30), rx: rand(0, 6.28), ry: rand(0, 6.28), rz: rand(0, 6.28), vrx: rand(-1.6, 1.6), vry: rand(-1.4, 1.4), vrz: rand(-1.1, 1.1), sp: rand(0, 6.28), ss: rand(0.8, 1.6), c: ['#f97316', '#fb923c', '#f59e0b', '#ea580c'][i % 4], h: '#fde68a' });
+          for (i = 0; i < 34; i++) embers.push({ x: rand(0, w), y: rand(h * 0.45, h + 40), maxY: rand(h * 0.08, h * 0.5), r: rand(1.1, 2.6), vy: rand(16, 36), vx: rand(-6, 6), a: rand(0.28, 0.75), ph: rand(0, 6.28) });
+          for (i = 0; i < 7; i++) butterflies.push({ x: rand(0, w), y: rand(h * 0.16, h * 0.84), z: rand(0.4, 1), vx: (Math.random() > 0.35 ? 1 : -1) * rand(18, 34), vy: rand(-7, 7), wp: rand(0, 6.28), ws: rand(9, 13), tp: rand(0, 6.28), sc: rand(0.58, 1.05) });
+        } else if (activeSeason === 'navidad') {
+          var fc = Math.min(115, Math.max(55, Math.floor((w * h) / 14500)));
+          for (i = 0; i < fc; i++) { var z = rand(0.2, 1); flakes.push({ x: rand(0, w), y: rand(0, h), z: z, r: 1.2 + z * 3.1, vy: 18 + z * 38, da: rand(7, 20), ds: rand(0.5, 1.3), dp: rand(0, 6.28), rot: rand(0, 6.28), vrot: rand(-0.6, 0.6), a: 0.25 + z * 0.6 }); }
         }
       }
 
-      function tick(ts) {
-        const dt = Math.min(ts - lastTs, 50);
-        lastTs = ts;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        particles = particles.filter(function(p) {
-          p.age += dt;
-          if (p.age >= p.life) return false;
-          p.x += p.vx * dt;
-          p.y += p.vy * dt;
-          const t = p.age / p.life;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r * (1 - t * 0.4), 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(' + p.rgb + ',' + (p.alpha * (1 - t)).toFixed(3) + ')';
-          ctx.fill();
-          return true;
-        });
-        if (particles.length > 0) {
-          rafId = requestAnimationFrame(tick);
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        w = window.innerWidth; h = window.innerHeight;
+        canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        seedActors();
+      }
+
+      // Perspectiva sobria de pasillo de servidores / racks NAS en ambos modos (claro/oscuro)
+      function drawServerSitePerspective(intensity, accentRgb) {
+        ctx.save();
+        var vpX = w * 0.5, vpY = h * 0.44;
+        var gAlpha = isLight ? 0.08 * intensity : 0.048 * intensity;
+        ctx.strokeStyle = 'rgba(' + accentRgb + ',' + gAlpha + ')';
+        ctx.lineWidth = 1;
+        var floorY = h * 0.58;
+        for (var k = -5; k <= 5; k++) {
+          ctx.beginPath(); ctx.moveTo(vpX + k * w * 0.025, floorY); ctx.lineTo(vpX + k * w * 0.22, h); ctx.stroke();
+        }
+        for (var r = 1; r <= 5; r++) {
+          var t = Math.pow(r / 5, 1.65), yy = floorY + (h - floorY) * t;
+          ctx.beginPath(); ctx.moveTo(vpX - w * (0.14 + t * 0.36), yy); ctx.lineTo(vpX + w * (0.14 + t * 0.36), yy); ctx.stroke();
+        }
+        var flGrad = ctx.createLinearGradient(0, floorY, 0, h);
+        flGrad.addColorStop(0, 'rgba(' + accentRgb + ',0)');
+        flGrad.addColorStop(1, 'rgba(' + accentRgb + ',' + (isLight ? 0.065 * intensity : 0.035 * intensity) + ')');
+        ctx.fillStyle = flGrad;
+        ctx.beginPath();
+        ctx.moveTo(vpX - w * 0.14, h * 0.58); ctx.lineTo(vpX + w * 0.14, h * 0.58);
+        ctx.lineTo(w * 0.84, h); ctx.lineTo(w * 0.16, h); ctx.closePath(); ctx.fill();
+
+        var depths = [0.02, 0.11, 0.2, 0.28, 0.34];
+        for (var side = -1; side <= 1; side += 2) {
+          for (var i = 0; i < depths.length - 1; i++) {
+            var d0 = depths[i], d1 = depths[i + 1];
+            var x0 = side === -1 ? w * d0 : w * (1 - d0);
+            var x1 = side === -1 ? w * d1 : w * (1 - d1);
+            var top0 = h * (0.02 + d0 * 0.92), bot0 = h * (0.98 - d0 * 0.85);
+            var top1 = h * (0.02 + d1 * 0.92), bot1 = h * (0.98 - d1 * 0.85);
+
+            ctx.fillStyle = isLight
+              ? 'rgba(15, 23, 42, ' + ((0.06 - i * 0.011) * intensity) + ')'
+              : 'rgba(2, 6, 16, ' + ((0.36 - i * 0.06) * intensity) + ')';
+            ctx.strokeStyle = 'rgba(' + accentRgb + ',' + (((isLight ? 0.16 : 0.14) - i * 0.024) * intensity) + ')';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x0, top0); ctx.lineTo(x1, top1); ctx.lineTo(x1, bot1); ctx.lineTo(x0, bot0); ctx.closePath();
+            ctx.fill(); ctx.stroke();
+
+            var ledX = (x0 + x1) * 0.5;
+            for (var r = 0; r < 4; r++) {
+              if ((i + r) % 2 === 1) continue;
+              var frac = 0.22 + r * 0.18;
+              var ly = (top0 + top1) * 0.5 * (1 - frac) + (bot0 + bot1) * 0.5 * frac;
+              var br = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(elapsed * (0.7 + r * 0.2) + i * 1.7 + side));
+              var rad = Math.max(2.5, (5.5 - i) * intensity);
+              var lg = ctx.createRadialGradient(ledX, ly, 0.2, ledX, ly, rad);
+              lg.addColorStop(0, isLight
+                ? 'rgba(' + accentRgb + ',' + (0.65 * br * intensity) + ')'
+                : 'rgba(240,249,255,' + (0.42 * br * intensity) + ')');
+              lg.addColorStop(0.4, 'rgba(' + accentRgb + ',' + (0.26 * br * intensity) + ')');
+              lg.addColorStop(1, 'rgba(' + accentRgb + ',0)');
+              ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(ledX, ly, rad, 0, 6.283); ctx.fill();
+            }
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawDebianSwirl(cx, cy, maxR, rot, rgb, alpha) {
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
+        for (var st = 0; st < 2; st++) {
+          var off = st * 0.42; ctx.beginPath();
+          for (var i = 0; i <= 64; i++) {
+            var f = i / 64, th = f * 9.896 + off, rr = maxR * 0.14 + Math.pow(f, 1.32) * maxR * 0.92;
+            var px = Math.cos(th) * rr, py = Math.sin(th) * rr * 0.88;
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          var sg = ctx.createRadialGradient(0, 0, maxR * 0.15, 0, 0, maxR * 1.05);
+          sg.addColorStop(0, 'rgba(' + rgb + ',0)'); sg.addColorStop(0.45, 'rgba(' + rgb + ',' + (alpha * (st === 0 ? 1 : 0.55)) + ')'); sg.addColorStop(1, 'rgba(' + rgb + ',0)');
+          ctx.strokeStyle = sg; ctx.lineWidth = st === 0 ? 2.4 : 1.1; ctx.lineCap = 'round'; ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawBackupArcs(dt) {
+        for (var i = 0; i < backupArcs.length; i++) {
+          var a = backupArcs[i]; a.p += a.sp * dt; if (a.p > 1.25) a.p = -0.15;
+          var hue = isLight ? '29, 108, 229' : a.hue;
+          ctx.strokeStyle = 'rgba(' + hue + ',' + (isLight ? 0.09 : 0.045) + ')'; ctx.lineWidth = 0.9;
+          ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.quadraticCurveTo(a.cx, a.cy, a.ex, a.ey); ctx.stroke();
+          if (a.p >= 0 && a.p <= 1) {
+            var u1 = a.p, u0 = Math.max(0, u1 - 0.12), i1 = 1 - u1, i0 = 1 - u0;
+            var hx = i1 * i1 * a.sx + 2 * i1 * u1 * a.cx + u1 * u1 * a.ex, hy = i1 * i1 * a.sy + 2 * i1 * u1 * a.cy + u1 * u1 * a.ey;
+            var tx = i0 * i0 * a.sx + 2 * i0 * u0 * a.cx + u0 * u0 * a.ex, ty = i0 * i0 * a.sy + 2 * i0 * u0 * a.cy + u0 * u0 * a.ey;
+            var env = Math.sin(u1 * 3.14159);
+            var pg = ctx.createLinearGradient(hx, hy, tx, ty);
+            pg.addColorStop(0, isLight ? 'rgba(29,108,229,' + (0.55 * env) + ')' : 'rgba(240,249,255,' + (a.a * 1.35 * env) + ')');
+            pg.addColorStop(0.35, 'rgba(' + hue + ',' + (a.a * env) + ')');
+            pg.addColorStop(1, 'rgba(' + hue + ',0)');
+            ctx.strokeStyle = pg; ctx.lineWidth = 1.65; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+          }
+        }
+      }
+
+      function drawMexicanFlag() {
+        var fw = Math.min(250, Math.max(150, w * 0.18)), fh = fw * (4 / 7);
+        var hx = Math.max(28, w * 0.055), hy = Math.max(36, h * 0.095);
+        ctx.save();
+        var poleH = fh * 2.15;
+        ctx.fillStyle = isLight ? 'rgba(71,85,105,0.82)' : 'rgba(226,232,240,0.72)';
+        ctx.fillRect(hx - 2, hy - 10, 3.2, poleH);
+        ctx.fillStyle = '#d4a238'; ctx.beginPath(); ctx.arc(hx - 0.4, hy - 12, 4, 0, 6.283); ctx.fill();
+        var wave = function (u) { var amp = Math.pow(u, 1.15) * (fh * 0.14); return Math.sin(u * 5.2 - elapsed * 3.1) * amp + Math.sin(u * 9.4 - elapsed * 4.9 + 0.8) * (amp * 0.24); };
+        var slices = 50, sw = fw / slices;
+        ctx.globalAlpha = 0.9;
+        for (var i = 0; i < slices; i++) {
+          var u0 = i / slices, u1 = (i + 1) / slices, x0 = hx + 1 + u0 * fw, x1 = hx + 1 + u1 * fw + 0.65;
+          var dy0 = wave(u0), dy1 = wave(u1), sl = (dy1 - dy0) / Math.max(0.01, sw);
+          ctx.beginPath(); ctx.moveTo(x0, hy + dy0); ctx.lineTo(x1, hy + dy1); ctx.lineTo(x1, hy + fh + dy1); ctx.lineTo(x0, hy + fh + dy0); ctx.closePath();
+          ctx.fillStyle = u0 < 1 / 3 ? '#006847' : u0 < 2 / 3 ? '#f8fafc' : '#c8102e'; ctx.fill();
+          var sh = Math.max(-0.34, Math.min(0.28, -sl * 0.88));
+          if (sh > 0) { ctx.fillStyle = 'rgba(255,255,255,' + (sh * 0.55) + ')'; ctx.fill(); }
+          else if (sh < 0) { ctx.fillStyle = 'rgba(4,10,18,' + (-sh * 0.72) + ')'; ctx.fill(); }
+        }
+        var ex = hx + 1 + fw * 0.5, ey = hy + fh * 0.5 + wave(0.5), er = fh * 0.2;
+        ctx.save(); ctx.translate(ex, ey);
+        ctx.strokeStyle = '#15803d'; ctx.lineWidth = Math.max(1.4, er * 0.13); ctx.beginPath(); ctx.arc(0, er * 0.08, er * 0.92, 0.28, 2.86); ctx.stroke();
+        ctx.fillStyle = '#166534'; ctx.beginPath(); ctx.ellipse(0, er * 0.42, er * 0.32, er * 0.16, 0, 0, 6.283); ctx.fill();
+        ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.moveTo(0, -er * 0.12); ctx.quadraticCurveTo(-er * 0.78, -er * 0.62, -er * 0.62, er * 0.08); ctx.quadraticCurveTo(-er * 0.25, er * 0.05, 0, er * 0.22); ctx.quadraticCurveTo(er * 0.32, er * 0.05, er * 0.68, -er * 0.08); ctx.quadraticCurveTo(er * 0.72, -er * 0.65, 0, -er * 0.12); ctx.closePath(); ctx.fill();
+        ctx.restore(); ctx.restore();
+      }
+
+      function drawSantaAndMoon(dt) {
+        ctx.save();
+        var mx = w * 0.82, my = h * 0.2, mr = Math.min(54, Math.max(30, Math.min(w, h) * 0.062));
+        if (!isLight) {
+          ctx.save(); ctx.globalCompositeOperation = 'screen';
+          var mh = ctx.createRadialGradient(mx, my, mr * 0.6, mx, my, mr * 4.2);
+          mh.addColorStop(0, 'rgba(224,242,254,0.36)'); mh.addColorStop(0.35, 'rgba(186,230,253,0.12)'); mh.addColorStop(1, 'rgba(186,230,253,0)');
+          ctx.fillStyle = mh; ctx.beginPath(); ctx.arc(mx, my, mr * 4.2, 0, 6.283); ctx.fill(); ctx.restore();
+          ctx.fillStyle = 'rgba(235,246,255,0.88)'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.283); ctx.fill();
         } else {
-          rafId = null;
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          var sm = ctx.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 3.6);
+          sm.addColorStop(0, 'rgba(254,243,199,0.75)'); sm.addColorStop(0.5, 'rgba(186,230,253,0.22)'); sm.addColorStop(1, 'rgba(186,230,253,0)');
+          ctx.fillStyle = sm; ctx.beginPath(); ctx.arc(mx, my, mr * 3.6, 0, 6.283); ctx.fill();
+          ctx.fillStyle = 'rgba(255,251,235,0.96)'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.283); ctx.fill();
+        }
+
+        var u = ((elapsed + 2.6) % 19) / 19;
+        var sx = -240 + u * (w + 480), sy = h * 0.24 - Math.sin(u * 3.14159) * (h * 0.115) + Math.sin(elapsed * 1.4) * 5;
+        var pitch = Math.atan2(-Math.cos(u * 3.14159) * 3.14159 * (h * 0.115), w + 480) * 0.9;
+        var sc = Math.min(1.02, Math.max(0.65, w / 1380));
+        if (sx > -120 && sx < w + 120 && Math.random() < 0.7) {
+          sleighSparks.push({ x: sx - 58 * sc, y: sy + 6 * sc, vx: -26 - rand(0, 24), vy: rand(-6, 12), life: 0, maxLife: rand(1.1, 2.1), r: rand(0.9, 2.2) });
+        }
+        ctx.save(); ctx.globalCompositeOperation = isLight ? 'source-over' : 'screen';
+        for (var i = sleighSparks.length - 1; i >= 0; i--) {
+          var spk = sleighSparks[i]; spk.x += spk.vx * dt; spk.y += spk.vy * dt; spk.life += dt;
+          if (spk.life >= spk.maxLife) { sleighSparks.splice(i, 1); continue; }
+          var lr = 1 - spk.life / spk.maxLife;
+          ctx.fillStyle = isLight ? 'rgba(217,119,6,' + (lr * 0.65) + ')' : 'rgba(253,224,130,' + (lr * 0.7) + ')';
+          ctx.beginPath(); ctx.arc(spk.x, spk.y, spk.r, 0, 6.283); ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(pitch); ctx.scale(sc, sc);
+        var sil = isLight ? 'rgba(15,23,42,0.78)' : 'rgba(8,17,34,0.94)';
+        ctx.strokeStyle = isLight ? 'rgba(180,83,9,0.5)' : 'rgba(253,224,130,0.38)'; ctx.lineWidth = 0.85;
+        ctx.beginPath(); ctx.moveTo(-24, -12); ctx.quadraticCurveTo(22, -2, 114, -11); ctx.stroke();
+        ctx.strokeStyle = isLight ? 'rgba(51,65,85,0.65)' : 'rgba(224,242,254,0.55)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-68, 9); ctx.lineTo(-22, 9); ctx.quadraticCurveTo(-11, 9, -12, 1); ctx.stroke();
+        ctx.fillStyle = sil;
+        ctx.beginPath(); ctx.moveTo(-64, 3); ctx.quadraticCurveTo(-69, -9, -62, -14); ctx.lineTo(-52, -7); ctx.lineTo(-30, -7); ctx.quadraticCurveTo(-22, -10, -18, -14); ctx.quadraticCurveTo(-17, -2, -25, 3); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(-52, -13, 8.5, 7.5, -0.25, 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(-37, -13, 6.2, 7.5, 0.15, 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.arc(-34, -22, 4.1, 0, 6.283); ctx.fill();
+        for (var i = 0; i < 4; i++) {
+          var rx = 18 + i * 32, gp = elapsed * 7.8 - i * 1.15, ry = -4 + Math.sin(gp) * 3.2 - i * 1.6;
+          var lf = Math.sin(gp) * 7.5, lb = Math.sin(gp + 2.6) * 7.5;
+          ctx.save(); ctx.translate(rx, ry);
+          ctx.strokeStyle = sil; ctx.lineWidth = 1.9; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(-7, 1); ctx.lineTo(-14 - lb, 9.5); ctx.moveTo(6, 1); ctx.lineTo(13 + lf, 8.5); ctx.stroke();
+          ctx.fillStyle = sil; ctx.beginPath(); ctx.ellipse(0, -0.5, 9.5, 3.8, -0.1, 0, 6.283); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(6, -1.5); ctx.lineTo(11, -9.5); ctx.lineTo(16.5, -9); ctx.lineTo(16, -6.5); ctx.lineTo(8, 1); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = isLight ? 'rgba(51,65,85,0.55)' : 'rgba(224,242,254,0.45)'; ctx.lineWidth = 0.9;
+          ctx.beginPath(); ctx.moveTo(11.5, -9.5); ctx.lineTo(9.5, -15.5); ctx.moveTo(10.4, -12.8); ctx.lineTo(13.5, -14.8); ctx.stroke();
+          if (i === 3) { ctx.fillStyle = 'rgba(244,63,94,0.88)'; ctx.beginPath(); ctx.arc(17, -7.8, 2.2, 0, 6.283); ctx.fill(); }
+          ctx.restore();
+        }
+        ctx.restore(); ctx.restore();
+      }
+
+      function drawPapelPicado() {
+        var colors = ['#ea580c', '#be185d', '#7e22ce', '#0f766e', '#d97706'];
+        var strand = function (x0, y0, x1, y1, sag, cnt, seed) {
+          ctx.strokeStyle = isLight ? 'rgba(180,83,9,0.35)' : 'rgba(253,186,116,0.24)'; ctx.lineWidth = 0.9;
+          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo((x0 + x1) * 0.5, (y0 + y1) * 0.5 + sag, x1, y1); ctx.stroke();
+          var fw = Math.min(46, Math.max(28, (Math.abs(x1 - x0) / cnt) * 0.82)), fh = fw * 0.76;
+          for (var i = 0; i < cnt; i++) {
+            var u = (i + 0.5) / cnt, inv = 1 - u, cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5 + sag;
+            var px = inv * inv * x0 + 2 * inv * u * cx + u * u * x1, py = inv * inv * y0 + 2 * inv * u * cy + u * u * y1;
+            var ang = Math.atan2(2 * inv * (cy - y0) + 2 * u * (y1 - cy), 2 * inv * (cx - x0) + 2 * u * (x1 - cx));
+            ctx.save(); ctx.translate(px, py); ctx.rotate(ang + Math.sin(elapsed * 2.1 + i * 0.75 + seed) * 0.045);
+            ctx.scale(1, 0.86 + 0.14 * Math.cos(elapsed * 1.9 + i * 0.9 + seed)); ctx.globalAlpha = isLight ? 0.55 : 0.44;
+            ctx.fillStyle = colors[(i + seed) % colors.length];
+            ctx.beginPath(); ctx.moveTo(-fw * 0.5, 0); ctx.lineTo(fw * 0.5, 0); ctx.lineTo(fw * 0.5, fh * 0.85); ctx.lineTo(-fw * 0.5, fh * 0.85); ctx.closePath();
+            ctx.moveTo(0, fh * 0.2); ctx.lineTo(fw * 0.16, fh * 0.44); ctx.lineTo(0, fh * 0.68); ctx.lineTo(-fw * 0.16, fh * 0.44); ctx.closePath();
+            ctx.fill('evenodd'); ctx.restore();
+          }
+        };
+        var n = w < 640 ? 4 : 6;
+        strand(-8, h * 0.04, w * 0.36, -6, h * 0.08, n, 0);
+        strand(w * 0.64, -6, w + 8, h * 0.04, h * 0.08, n, 2);
+      }
+
+      function drawReyesCaravan() {
+        var duneY = function (x) { return h * 0.915 - Math.sin((x / w) * 3.6 - 0.2) * h * 0.038; };
+        ctx.save(); ctx.beginPath(); ctx.moveTo(0, h);
+        for (var x = 0; x <= w; x += 24) ctx.lineTo(x, duneY(x));
+        ctx.lineTo(w, h); ctx.closePath();
+        ctx.fillStyle = isLight ? 'rgba(51,65,85,0.22)' : 'rgba(8,12,30,0.88)';
+        ctx.fill();
+        var cycle = ((elapsed * 10.5) % (w + 320)) - 160, sc = Math.min(1.05, Math.max(0.68, w / 1380));
+        for (var i = 0; i < 3; i++) {
+          var cx = cycle - i * 68 * sc; if (cx < -80 || cx > w + 80) continue;
+          var cy = duneY(Math.max(0, Math.min(w, cx))) + 2;
+          ctx.save(); ctx.translate(cx, cy + Math.sin(elapsed * 5.2 + i * 2) * 1.2); ctx.scale(sc, sc);
+          ctx.fillStyle = isLight ? 'rgba(30,41,59,0.72)' : 'rgba(8,12,30,0.94)';
+          ctx.beginPath(); ctx.moveTo(-13, -15); ctx.quadraticCurveTo(-6, -27, 2, -25); ctx.quadraticCurveTo(13, -16, 20, -23); ctx.quadraticCurveTo(22, -28, 27, -27); ctx.quadraticCurveTo(20, -11, 12, -12); ctx.lineTo(-10, -12); ctx.closePath(); ctx.fill();
+          ctx.beginPath(); ctx.arc(-0.5, -36.5, 3.2, 0, 6.283); ctx.fill();
+          ctx.fillRect(-3.5, -33, 5.5, 11);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      function drawHummingbird() {
+        var cyc = (elapsed * 0.16) % 6.283;
+        var hx = w * 0.22 + Math.sin(cyc) * w * 0.065, hy = h * 0.22 + Math.sin(cyc * 2) * 18;
+        var fac = Math.cos(cyc) >= 0 ? 1 : -1, wb = Math.sin(elapsed * 48);
+        ctx.save(); ctx.translate(hx, hy); ctx.scale(fac * 0.92, 0.92);
+        ctx.globalAlpha = isLight ? 0.45 : 0.34; ctx.fillStyle = isLight ? '#34d399' : '#a7f3d0';
+        ctx.beginPath(); ctx.moveTo(-2, -3); ctx.bezierCurveTo(-18, -22 + wb * 5, -28, -8 + wb * 8, -8, 1); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = 0.92; ctx.fillStyle = '#0f766e';
+        ctx.beginPath(); ctx.moveTo(8, -6); ctx.quadraticCurveTo(2, -10, -4, -4); ctx.quadraticCurveTo(-11, 3, -18, 12); ctx.quadraticCurveTo(-4, 5, 8, -6); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = isLight ? 'rgba(30,41,59,0.75)' : 'rgba(226,232,240,0.75)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(7.5, -6.5); ctx.lineTo(21, -5.5); ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawNewYearClock() {
+        var cx = w * 0.82, cy = h * 0.21, rad = Math.min(w, h) * 0.095; if (rad < 34) return;
+        ctx.save(); ctx.globalCompositeOperation = isLight ? 'source-over' : 'screen'; ctx.translate(cx, cy);
+        ctx.strokeStyle = isLight ? 'rgba(180,83,9,0.34)' : 'rgba(253,224,130,0.24)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, rad, 0, 6.283); ctx.stroke();
+        for (var i = 0; i < 12; i++) {
+          var a = (i / 12) * 6.283 - 1.5708, r0 = rad * (i % 3 === 0 ? 0.85 : 0.91);
+          ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad); ctx.stroke();
+        }
+        var ma = -1.71 + Math.sin(elapsed * 0.12) * 0.05, sa = -1.5708 + (elapsed * 0.42) % 6.283;
+        ctx.strokeStyle = isLight ? 'rgba(120,53,15,0.62)' : 'rgba(255,251,235,0.52)'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(ma) * rad * 0.62, Math.sin(ma) * rad * 0.62); ctx.stroke();
+        ctx.strokeStyle = isLight ? 'rgba(217,119,6,0.55)' : 'rgba(253,224,130,0.36)'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(sa) * rad * 0.76, Math.sin(sa) * rad * 0.76); ctx.stroke();
+        ctx.restore();
+      }
+
+      function spawnBurst(x, y, scheme, style) {
+        var G = isLight ? '4, 120, 87' : '16, 205, 118';
+        var W = isLight ? '100, 116, 139' : '248, 250, 252';
+        var R = isLight ? '220, 38, 38' : '239, 58, 76';
+        var O = isLight ? '217, 119, 6' : '252, 211, 102';
+        var fc = scheme === 'green' ? G : scheme === 'red' ? R : scheme === 'white' ? W : O;
+        flashes.push({ x: x, y: y, r: 70, a: 0.9, c: fc });
+        var cnt = style === 'willow' ? 68 : style === 'ring' ? 74 : 84;
+        for (var i = 0; i < cnt; i++) {
+          var ang, spd, col;
+          if (style === 'ring') {
+            var inner = i < cnt * 0.35;
+            ang = (i / (inner ? cnt * 0.35 : cnt * 0.65)) * 6.283 + rand(-0.04, 0.04);
+            spd = inner ? rand(70, 95) : rand(145, 185);
+            col = inner ? W : (scheme === 'tricolor' ? (i % 2 === 0 ? G : R) : fc);
+          } else {
+            ang = rand(0, 6.283);
+            spd = (style === 'willow' ? rand(65, 175) : rand(55, 210)) * Math.pow(Math.random(), 0.45);
+            col = scheme === 'tricolor' ? (i % 3 === 0 ? G : i % 3 === 1 ? W : R) : (Math.random() > 0.22 ? fc : O);
+          }
+          sparks.push({ x: x, y: y, px: x, py: y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, drag: style === 'willow' ? 0.955 : 0.962, grav: style === 'willow' ? 92 : 66, life: 0, maxLife: style === 'willow' ? rand(1.9, 2.8) : rand(1.25, 2.05), c: col, size: rand(1.5, 2.5), strobe: Math.random() > 0.45, sp: rand(0, 6.28) });
         }
       }
 
-      cardFx.addEventListener('pointermove', function(e) {
-        const rect = cardFx.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-        /* Umbral por distancia: evita amontonar particulas en movimientos lentos. */
-        if (lastX === null || Math.hypot(x - lastX, y - lastY) > 6) {
-          lastX = x;
-          lastY = y;
-          spawn(x, y);
+      function drawPetals(dt, windX) {
+        for (var i = 0; i < petals.length; i++) {
+          var p = petals[i];
+          p.rx += p.vrx * dt; p.ry += p.vry * dt; p.rz += p.vrz * dt;
+          p.x += (p.vx + windX * p.z + Math.sin(elapsed * p.ss + p.sp) * 22 * p.z + mouse.vx * p.z * 0.3) * dt;
+          p.y += (p.vy + Math.cos(elapsed * p.ss * 0.8 + p.sp) * 12 * p.z + mouse.vy * p.z * 0.2) * dt;
+          if (p.x > w + 60) { p.x = -50; p.y = rand(-40, h * 0.9); }
+          if (p.x < -60) p.x = w + 50;
+          if (p.y > h + 60) { p.y = -40; p.x = rand(-60, w + 40); }
+          if (p.y < -60) p.y = h + 40;
+          var sx = 0.25 + 0.75 * Math.abs(Math.cos(p.rx)), sy = 0.3 + 0.7 * Math.abs(Math.cos(p.ry)), s = p.size;
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rz); ctx.scale(sx, sy); ctx.globalAlpha = (isLight ? 0.52 : 0.34) + p.z * 0.48;
+          var gr = ctx.createLinearGradient(-s, -s * 0.6, s, s * 0.6);
+          gr.addColorStop(0, p.c); gr.addColorStop(1, p.h); ctx.fillStyle = gr; ctx.beginPath();
+          if (p.shape === 'rose') { ctx.moveTo(0, -s * 0.85); ctx.bezierCurveTo(s * 0.95, -s * 0.65, s * 0.9, s * 0.55, 0, s * 0.85); ctx.bezierCurveTo(-s * 0.9, s * 0.55, -s * 0.95, -s * 0.65, 0, -s * 0.85); }
+          else if (p.shape === 'jacaranda') { ctx.moveTo(-s * 0.9, 0); ctx.bezierCurveTo(-s * 0.4, -s * 0.52, s * 0.45, -s * 0.68, s * 0.95, -s * 0.24); ctx.quadraticCurveTo(s * 0.65, 0, s * 0.95, s * 0.28); ctx.bezierCurveTo(s * 0.42, s * 0.65, -s * 0.4, s * 0.48, -s * 0.9, 0); }
+          else { ctx.moveTo(-s * 0.85, 0); ctx.bezierCurveTo(-s * 0.45, -s * 0.62, s * 0.15, -s * 0.72, s * 0.62, -s * 0.38); ctx.quadraticCurveTo(s * 0.95, -s * 0.12, s * 0.78, 0.05); ctx.quadraticCurveTo(s * 0.96, s * 0.34, s * 0.54, s * 0.48); ctx.bezierCurveTo(s * 0.08, s * 0.72, -s * 0.48, s * 0.56, -s * 0.85, 0); }
+          ctx.closePath(); ctx.fill(); ctx.restore();
         }
+      }
+
+      function render(dt) {
+        var paletteSky = isLight ? cfg.lightSky : cfg.sky;
+        var sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, paletteSky[0]); sky.addColorStop(0.54, paletteSky[1]); sky.addColorStop(1, paletteSky[2]);
+        ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+
+        var isTech = activeSeason === 'normal' || activeSeason === 'sysadmin';
+        var siteRgb = activeSeason === 'sysadmin'
+          ? (isLight ? '190, 24, 93' : '215, 38, 96')
+          : (isLight ? '29, 108, 229' : '56, 189, 248');
+        drawServerSitePerspective(isTech ? 1.0 : 0.45, siteRgb);
+
+        var blend = isLight ? 'source-over' : 'screen';
+
+        if (activeSeason === 'normal') {
+          ctx.save(); ctx.globalCompositeOperation = blend;
+          var ribbons = isLight
+            ? [
+                { y: h * 0.28, a: 52, f: 0.0022, s: 0.28, ht: h * 0.44, c: 'rgba(37,99,235,0.08)' },
+                { y: h * 0.52, a: 68, f: 0.0017, s: -0.22, ht: h * 0.48, c: 'rgba(14,165,233,0.07)' },
+                { y: h * 0.68, a: 40, f: 0.0026, s: 0.19, ht: h * 0.36, c: 'rgba(59,130,246,0.05)' }
+              ]
+            : [
+                { y: h * 0.28, a: 52, f: 0.0022, s: 0.28, ht: h * 0.44, c: 'rgba(14,116,200,0.13)' },
+                { y: h * 0.52, a: 68, f: 0.0017, s: -0.22, ht: h * 0.48, c: 'rgba(30,109,229,0.11)' },
+                { y: h * 0.68, a: 40, f: 0.0026, s: 0.19, ht: h * 0.36, c: 'rgba(56,189,248,0.08)' }
+              ];
+          for (var r = 0; r < ribbons.length; r++) {
+            var rb = ribbons[r], rg = ctx.createLinearGradient(0, rb.y - rb.ht * 0.5, 0, rb.y + rb.ht * 0.6);
+            rg.addColorStop(0, 'rgba(0,0,0,0)'); rg.addColorStop(0.45, rb.c); rg.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.beginPath(); ctx.moveTo(0, h);
+            for (var x = 0; x <= w + 32; x += 32) ctx.lineTo(x, rb.y + Math.sin(x * rb.f + elapsed * rb.s + r * 1.7) * rb.a);
+            ctx.lineTo(w, h); ctx.closePath(); ctx.fillStyle = rg; ctx.fill();
+          }
+          drawDebianSwirl(w * 0.5, h * 0.49, Math.min(w, h) * 0.34, elapsed * 0.045, isLight ? '29, 108, 229' : '56, 189, 248', isLight ? 0.11 : 0.07);
+          drawBackupArcs(dt);
+          ctx.restore();
+
+          var sp = 54, near = [];
+          for (var gx = (w % sp) * 0.5; gx < w; gx += sp) {
+            for (var gy = (h % sp) * 0.5; gy < h; gy += sp) {
+              if (mouse.active) {
+                var dx = gx - mouse.x, dy = gy - mouse.y, d2 = dx * dx + dy * dy;
+                if (d2 < 24000) {
+                  var dd = Math.sqrt(d2);
+                  ctx.fillStyle = isLight
+                    ? 'rgba(29,108,229,' + (0.12 + (1 - dd / 155) * 0.32) + ')'
+                    : 'rgba(125,211,252,' + (0.06 + (1 - dd / 155) * 0.28) + ')';
+                  ctx.fillRect(gx - 0.3, gy - 0.3, 1.8, 1.8); near.push({ x: gx, y: gy, d: dd }); continue;
+                }
+              }
+              ctx.fillStyle = isLight ? 'rgba(59,130,246,0.12)' : 'rgba(148,197,255,0.055)';
+              ctx.fillRect(gx, gy, 1.2, 1.2);
+            }
+          }
+          if (near.length > 1) {
+            ctx.lineWidth = 0.7;
+            for (var i = 0; i < near.length; i++) {
+              for (var j = i + 1; j < near.length; j++) {
+                var dx = near[i].x - near[j].x, dy = near[i].y - near[j].y;
+                if (dx * dx + dy * dy <= sp * sp * 1.15) {
+                  ctx.strokeStyle = (isLight ? 'rgba(29,108,229,' : 'rgba(125,211,252,') + ((1 - Math.max(near[i].d, near[j].d) / 155) * (isLight ? 0.16 : 0.11)) + ')';
+                  ctx.beginPath(); ctx.moveTo(near[i].x, near[i].y); ctx.lineTo(near[j].x, near[j].y); ctx.stroke();
+                }
+              }
+            }
+          }
+          for (var i = 0; i < motes.length; i++) {
+            var m = motes[i]; m.x += (m.vx + Math.sin(elapsed * 0.6 + m.phase) * 5 + mouse.vx * m.z * 0.45) * dt; m.y += (m.vy + Math.cos(elapsed * 0.5 + m.phase) * 3 + mouse.vy * m.z * 0.45) * dt;
+            if (m.y < -20) { m.y = h + 20; m.x = rand(0, w); } if (m.x < -20) m.x = w + 20; if (m.x > w + 20) m.x = -20;
+            var moteRgb = isLight ? '29, 108, 229' : m.hue;
+            ctx.fillStyle = 'rgba(' + moteRgb + ',' + (m.alpha * (0.72 + 0.28 * Math.sin(elapsed * 1.4 + m.phase))) + ')';
+            ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.283); ctx.fill();
+          }
+        } else if (activeSeason === 'anio_nuevo') {
+          for (var i = 0; i < stars.length; i++) {
+            var s = stars[i];
+            var stRgb = isLight ? (s.tint === '253,224,130' ? '217,119,6' : '71,85,105') : s.tint;
+            ctx.fillStyle = 'rgba(' + stRgb + ',' + ((isLight ? 0.45 : 1) * s.a * (0.55 + 0.45 * Math.sin(elapsed * s.sp + s.ph))) + ')';
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill();
+          }
+          ctx.save(); ctx.globalCompositeOperation = blend;
+          for (var i = 0; i < bokehs.length; i++) {
+            var b = bokehs[i]; b.x += b.vx * dt; b.y += b.vy * dt; if (b.y < -b.r * 1.4) { b.y = h + b.r * 1.4; b.x = rand(0, w); }
+            var bg = ctx.createRadialGradient(b.x, b.y, b.r * 0.15, b.x, b.y, b.r);
+            bg.addColorStop(0, 'rgba(' + b.c + ',' + (b.a * (isLight ? 0.9 : 0.6)) + ')'); bg.addColorStop(0.92, 'rgba(' + b.rim + ',' + (b.a * 1.2) + ')'); bg.addColorStop(1, 'rgba(' + b.c + ',0)');
+            ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
+          }
+          for (var i = 0; i < motes.length; i++) {
+            var m = motes[i]; m.x += (m.vx + Math.sin(elapsed * 1.15 + m.phase) * 11 * m.z) * dt; m.y += m.vy * dt;
+            if (m.y < -18) { m.y = h + 20; m.x = rand(0, w); }
+            ctx.fillStyle = (isLight ? 'rgba(217,119,6,' : 'rgba(' + m.hue + ',') + (m.alpha * (0.62 + 0.38 * Math.sin(elapsed * 2.4 + m.phase))) + ')';
+            ctx.beginPath(); ctx.arc(m.x, m.y, m.r * 0.85, 0, 6.283); ctx.fill();
+          }
+          for (var i = 0; i < goldGlints.length; i++) {
+            var g = goldGlints[i]; if (g.delay > 0) { g.delay -= dt; continue; } g.life += dt;
+            if (g.life >= g.maxLife) { g.x = rand(w * 0.06, w * 0.94); g.y = rand(h * 0.08, h * 0.78); g.life = 0; g.delay = rand(0.6, 2.8); continue; }
+            var env = Math.sin((g.life / g.maxLife) * 3.14159), len = g.size * (0.45 + 0.55 * env);
+            for (var k = 0; k < 2; k++) { ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(k * 1.5708); ctx.fillStyle = (isLight ? 'rgba(217,119,6,' : 'rgba(255,250,230,') + (0.55 * env) + ')'; ctx.beginPath(); ctx.ellipse(0, 0, len, 1.15, 0, 0, 6.283); ctx.fill(); ctx.restore(); }
+          }
+          ctx.restore();
+          drawNewYearClock();
+        } else if (activeSeason === 'sysadmin') {
+          ctx.save(); ctx.globalCompositeOperation = blend;
+          var sr = Math.min(w, h) * 0.38;
+          drawDebianSwirl(w * 0.5, h * 0.49, sr, elapsed * 0.08, '215, 38, 96', isLight ? 0.16 : 0.14);
+          drawDebianSwirl(w * 0.5, h * 0.49, sr * 1.12, -elapsed * 0.055 + 1.2, isLight ? '29, 108, 229' : '56, 189, 248', isLight ? 0.12 : 0.1);
+          for (var i = 0; i < fiberRails.length; i++) {
+            var rl = fiberRails[i]; rl.x += rl.dir * rl.sp * dt;
+            if (rl.dir === 1 && rl.x - rl.len > w + 40) rl.x = -40; if (rl.dir === -1 && rl.x + rl.len < -40) rl.x = w + 40;
+            var rTint = isLight && rl.tint === '56,189,248' ? '29,108,229' : rl.tint;
+            ctx.strokeStyle = 'rgba(' + rTint + ',' + (isLight ? 0.08 : 0.045) + ')'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(0, rl.y); ctx.lineTo(w, rl.y); ctx.stroke();
+            var tx = rl.x - rl.dir * rl.len, pg = ctx.createLinearGradient(rl.x, rl.y, tx, rl.y);
+            pg.addColorStop(0, isLight ? 'rgba(' + rTint + ',' + (rl.a * 1.1) + ')' : 'rgba(255,255,255,' + (rl.a * 1.2) + ')'); pg.addColorStop(0.25, 'rgba(' + rTint + ',' + rl.a + ')'); pg.addColorStop(1, 'rgba(' + rTint + ',0)');
+            ctx.strokeStyle = pg; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(rl.x, rl.y); ctx.lineTo(tx, rl.y); ctx.stroke();
+          }
+          drawBackupArcs(dt); ctx.restore();
+          for (var i = 0; i < motes.length; i++) {
+            var m = motes[i]; m.x += m.vx * dt; m.y += m.vy * dt; if (m.y < -18) { m.y = h + 18; m.x = rand(0, w); }
+            var smRgb = isLight && m.hue === '56,189,248' ? '29,108,229' : m.hue;
+            ctx.fillStyle = 'rgba(' + smRgb + ',' + m.alpha + ')'; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.283); ctx.fill();
+          }
+        } else if (activeSeason === 'reyes') {
+          for (var i = 0; i < stars.length; i++) {
+            var s = stars[i];
+            var rRgb = isLight ? (s.tint === '253,224,130' ? '180,83,9' : '59,130,246') : s.tint;
+            ctx.fillStyle = 'rgba(' + rRgb + ',' + ((isLight ? 0.45 : 1) * s.a * (0.55 + 0.45 * Math.sin(elapsed * s.sp + s.ph))) + ')';
+            ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill();
+          }
+          var sx = w * 0.78, sy = h * 0.18, pulse = 0.92 + 0.08 * Math.sin(elapsed * 1.8);
+          ctx.save(); ctx.globalCompositeOperation = blend;
+          var ray = ctx.createLinearGradient(sx, sy, sx - w * 0.28, h); ray.addColorStop(0, (isLight ? 'rgba(217,119,6,' : 'rgba(255,240,195,') + (0.22 * pulse) + ')'); ray.addColorStop(1, 'rgba(234,193,103,0)');
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - w * 0.52, h); ctx.lineTo(sx - w * 0.04, h); ctx.closePath(); ctx.fillStyle = ray; ctx.fill();
+          var halo = ctx.createRadialGradient(sx, sy, 1, sx, sy, 130 * pulse); halo.addColorStop(0, isLight ? 'rgba(254,243,199,0.95)' : 'rgba(255,252,235,0.95)'); halo.addColorStop(0.25, isLight ? 'rgba(245,158,11,0.35)' : 'rgba(253,224,130,0.45)'); halo.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(sx, sy, 130 * pulse, 0, 6.283); ctx.fill(); ctx.restore();
+          meteorCd -= dt;
+          if (!meteor.active && meteorCd <= 0) { meteor = { active: true, x: rand(w * 0.1, w * 0.65), y: rand(h * 0.05, h * 0.3), vx: rand(340, 500), vy: rand(110, 200), life: 0, maxLife: 0.85 }; meteorCd = rand(5.5, 10); }
+          if (meteor.active) { meteor.life += dt; meteor.x += meteor.vx * dt; meteor.y += meteor.vy * dt; var mp = meteor.life / meteor.maxLife; if (mp >= 1) meteor.active = false; else { ctx.strokeStyle = (isLight ? 'rgba(180,83,9,' : 'rgba(255,248,220,') + (0.85 * Math.sin(mp * 3.14)) + ')'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(meteor.x, meteor.y); ctx.lineTo(meteor.x - meteor.vx * 0.14, meteor.y - meteor.vy * 0.14); ctx.stroke(); } }
+          for (var i = 0; i < lanterns.length; i++) { var l = lanterns[i]; l.y -= l.vy * l.z * dt; l.x += Math.sin(elapsed * 0.7 + l.sw) * 9 * l.z * dt; if (l.y < -40) { l.y = h + 40; l.x = rand(w * 0.08, w * 0.92); } var lg = ctx.createRadialGradient(l.x, l.y, 1, l.x, l.y, (6 + l.z * 11) * 3); lg.addColorStop(0, (isLight ? 'rgba(217,119,6,' : 'rgba(255,232,160,') + (0.72 * l.z) + ')'); lg.addColorStop(1, 'rgba(245,158,11,0)'); ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(l.x, l.y, (6 + l.z * 11) * 3, 0, 6.283); ctx.fill(); }
+          drawReyesCaravan();
+        } else if (activeSeason === 'san_valentin') {
+          ctx.save(); ctx.globalCompositeOperation = blend;
+          for (var i = 0; i < bokehs.length; i++) { var b = bokehs[i]; b.x += (b.vx + Math.sin(elapsed * 0.35 + b.ph) * 4) * dt; b.y += b.vy * dt; if (b.y < -b.r * 1.5) { b.y = h + b.r * 1.5; b.x = rand(0, w); } var bg = ctx.createRadialGradient(b.x, b.y, b.r * 0.15, b.x, b.y, b.r); bg.addColorStop(0, 'rgba(' + b.c + ',' + (b.a * (isLight ? 1.15 : 0.6)) + ')'); bg.addColorStop(0.92, 'rgba(' + b.rim + ',' + (b.a * 1.3) + ')'); bg.addColorStop(1, 'rgba(' + b.c + ',0)'); ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill(); }
+          var anc = [0.1, 0.19, 0.81, 0.9];
+          for (var i = 0; i < anc.length; i++) {
+            var ly = h + 60 - ((elapsed * (14 + i * 3) + i * 190) % (h + 140)), lx = w * anc[i] + Math.sin(elapsed * 0.65 + i * 2) * 16;
+            var lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 40); lg.addColorStop(0, isLight ? 'rgba(244,63,94,0.28)' : 'rgba(253,164,175,0.3)'); lg.addColorStop(1, 'rgba(244,63,94,0)');
+            ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 40, 0, 6.283); ctx.fill();
+            ctx.fillStyle = isLight ? 'rgba(225,29,72,0.35)' : 'rgba(253,224,171,0.45)'; ctx.beginPath(); ctx.ellipse(lx, ly, 8, 12, 0, 0, 6.283); ctx.fill();
+          }
+          ctx.restore();
+          drawPetals(dt, 14 + Math.sin(elapsed * 0.45) * 10);
+        } else if (activeSeason === 'primavera') {
+          var sun = ctx.createLinearGradient(0, h * 0.55, 0, h); sun.addColorStop(0, 'rgba(0,0,0,0)'); sun.addColorStop(1, isLight ? 'rgba(167,139,250,0.24)' : 'rgba(217,134,114,0.22)'); ctx.fillStyle = sun; ctx.fillRect(0, h * 0.55, w, h * 0.45);
+          for (var i = 0; i < motes.length; i++) { var m = motes[i]; m.x += m.vx * dt; m.y += m.vy * dt; if (m.x > w + 15) m.x = -15; if (m.y > h + 15) m.y = -15; if (m.y < -15) m.y = h + 15; ctx.fillStyle = (isLight ? 'rgba(124,58,237,' : 'rgba(' + m.hue + ',') + m.alpha + ')'; ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, 6.283); ctx.fill(); }
+          drawHummingbird();
+          drawPetals(dt, 22 + Math.sin(elapsed * 0.55) * 16);
+        } else if (activeSeason === 'independencia') {
+          for (var i = 0; i < stars.length; i++) { var s = stars[i]; ctx.fillStyle = (isLight ? 'rgba(15,118,110,' : 'rgba(' + s.tint + ',') + ((isLight ? 0.35 : 1) * s.a * (0.65 + 0.35 * Math.sin(elapsed * s.sp + s.ph))) + ')'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fill(); }
+          nextRocket -= dt;
+          if (nextRocket <= 0 && rockets.length < 4) {
+            var side = Math.random(), rx = side < 0.42 ? rand(w * 0.14, w * 0.34) : side < 0.9 ? rand(w * 0.66, w * 0.92) : rand(w * 0.4, w * 0.62);
+            var ty = rand(h * 0.14, h * 0.42), sch = ['tricolor', 'green', 'red', 'gold', 'white'], sty = ['chrysanthemum', 'willow', 'ring'];
+            rockets.push({ x: rx, y: h + 10, vx: rand(-26, 26), vy: -Math.sqrt(340 * (h - ty)), ty: ty, sch: sch[Math.floor(Math.random() * sch.length)], sty: sty[Math.floor(Math.random() * sty.length)] });
+            nextRocket = rand(1.15, 2.3);
+          }
+          ctx.save(); ctx.globalCompositeOperation = blend;
+          for (var i = flashes.length - 1; i >= 0; i--) { var f = flashes[i]; f.a -= dt * 0.42; f.r += dt * 48; if (f.a <= 0) { flashes.splice(i, 1); continue; } var fg = ctx.createRadialGradient(f.x, f.y, 4, f.x, f.y, f.r); fg.addColorStop(0, 'rgba(' + f.c + ',' + (f.a * 0.3) + ')'); fg.addColorStop(1, 'rgba(' + f.c + ',0)'); ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill(); }
+          for (var i = rockets.length - 1; i >= 0; i--) { var rk = rockets[i]; rk.x += rk.vx * dt; rk.y += rk.vy * dt; rk.vy += 170 * dt; ctx.fillStyle = isLight ? 'rgba(4,120,87,0.9)' : 'rgba(255,248,220,0.92)'; ctx.beginPath(); ctx.arc(rk.x, rk.y, 2.2, 0, 6.283); ctx.fill(); if (rk.y <= rk.ty || rk.vy >= -40) { spawnBurst(rk.x, rk.y, rk.sch, rk.sty); rockets.splice(i, 1); } }
+          for (var i = sparks.length - 1; i >= 0; i--) { var spk = sparks[i]; spk.px = spk.x; spk.py = spk.y; var df = Math.pow(spk.drag, dt * 60); spk.vx *= df; spk.vy = spk.vy * df + spk.grav * dt; spk.x += spk.vx * dt; spk.y += spk.vy * dt; spk.life += dt; if (spk.life >= spk.maxLife) { sparks.splice(i, 1); continue; } var lr = 1 - spk.life / spk.maxLife, al = Math.pow(lr, 1.35) * (spk.strobe && lr < 0.55 ? (0.35 + 0.65 * Math.abs(Math.sin(elapsed * 24 + spk.sp))) : 1); ctx.strokeStyle = 'rgba(' + spk.c + ',' + (al * 0.88) + ')'; ctx.lineWidth = spk.size * (0.5 + 0.5 * lr); ctx.beginPath(); ctx.moveTo(spk.px, spk.py); ctx.lineTo(spk.x, spk.y); ctx.stroke(); }
+          ctx.restore();
+          drawMexicanFlag();
+        } else if (activeSeason === 'dia_muertos') {
+          var fl = ctx.createLinearGradient(0, h * 0.62, 0, h); fl.addColorStop(0, 'rgba(0,0,0,0)'); fl.addColorStop(1, isLight ? 'rgba(234,88,12,0.18)' : 'rgba(234,88,12,0.28)'); ctx.fillStyle = fl; ctx.fillRect(0, h * 0.62, w, h * 0.38);
+          ctx.save(); ctx.globalCompositeOperation = blend;
+          for (var i = 0; i < embers.length; i++) { var e = embers[i]; e.y -= e.vy * dt; e.x += (e.vx + Math.sin(elapsed * 1.4 + e.ph) * 14) * dt; if (e.y < e.maxY) { e.y = h + 20; e.x = rand(0, w); } var eg = ctx.createRadialGradient(e.x, e.y, 0.3, e.x, e.y, e.r * 4); eg.addColorStop(0, (isLight ? 'rgba(234,88,12,' : 'rgba(255,247,224,') + (e.a * 0.85) + ')'); eg.addColorStop(1, 'rgba(251,146,60,0)'); ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(e.x, e.y, e.r * 4, 0, 6.283); ctx.fill(); }
+          ctx.restore();
+          drawPapelPicado();
+          drawPetals(dt, 18 + Math.sin(elapsed * 0.6) * 14);
+          for (var i = 0; i < butterflies.length; i++) {
+            var b = butterflies[i]; b.wp += b.ws * dt; b.tp += dt * 0.85; var lift = Math.sin(b.wp) * 14 + Math.sin(b.tp) * 18;
+            b.x += b.vx * dt; b.y += (b.vy + lift) * dt; if (b.vx > 0 && b.x > w + 60) b.x = -60; if (b.vx < 0 && b.x < -60) b.x = w + 60;
+            var wy = 0.28 + Math.abs(Math.cos(b.wp)) * 0.72;
+            ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy + lift, b.vx)); ctx.scale(b.sc, b.sc); ctx.globalAlpha = 0.55 + b.z * 0.4;
+            for (var d = -1; d <= 1; d += 2) { ctx.save(); ctx.scale(1, d * wy); ctx.beginPath(); ctx.moveTo(2, 0); ctx.bezierCurveTo(10, 4, 14, 15, 4, 21); ctx.bezierCurveTo(-3, 22, -7, 13, -3, 2); ctx.closePath(); ctx.fillStyle = '#ea580c'; ctx.fill(); ctx.strokeStyle = '#0c0a09'; ctx.lineWidth = 1; ctx.stroke(); ctx.restore(); }
+            ctx.fillStyle = '#1c1917'; ctx.beginPath(); ctx.ellipse(0, 0, 6, 1.3, 0, 0, 6.283); ctx.fill(); ctx.restore();
+          }
+        } else if (activeSeason === 'navidad') {
+          ctx.save(); ctx.globalCompositeOperation = blend;
+          var bc = Math.max(9, Math.min(18, Math.floor(w / 95)));
+          for (var i = 0; i <= bc; i++) {
+            var fr = i / bc, bx = fr * w, by = 18 + Math.abs(Math.sin(fr * 6.283) * 18 + Math.sin(fr * 3.141) * 34);
+            var sh = 0.76 + 0.24 * Math.sin(elapsed * 1.9 + i * 1.35);
+            var bl = ctx.createRadialGradient(bx, by, 1.5, bx, by, 34 * sh);
+            bl.addColorStop(0, (isLight ? 'rgba(217,119,6,' : 'rgba(255,248,220,') + (0.7 * sh) + ')');
+            bl.addColorStop(0.3, 'rgba(245,158,11,' + (0.26 * sh) + ')');
+            bl.addColorStop(1, 'rgba(245,158,11,0)');
+            ctx.fillStyle = bl; ctx.beginPath(); ctx.arc(bx, by, 34 * sh, 0, 6.283); ctx.fill();
+          }
+          ctx.restore();
+          drawSantaAndMoon(dt);
+          var breeze = Math.sin(elapsed * 0.32) * 18;
+          for (var i = 0; i < flakes.length; i++) {
+            var f = flakes[i]; f.rot += f.vrot * dt; f.x += (breeze * (0.3 + f.z * 0.8) + Math.sin(elapsed * f.ds + f.dp) * f.da + mouse.vx * f.z * 0.3) * dt; f.y += f.vy * dt;
+            if (f.y > h + 20) { f.y = -18; f.x = rand(-40, w + 40); } if (f.x > w + 30) f.x = -30; if (f.x < -30) f.x = w + 30;
+            if (f.z > 0.76) {
+              var sg = ctx.createRadialGradient(f.x, f.y, 0.2, f.x, f.y, f.r * 2.1);
+              sg.addColorStop(0, (isLight ? 'rgba(255,255,255,' : 'rgba(241,248,255,') + (f.a * 0.92) + ')');
+              sg.addColorStop(0.65, isLight ? 'rgba(14,165,233,0.22)' : 'rgba(224,242,254,0.12)');
+              sg.addColorStop(1, 'rgba(224,242,254,0)');
+              ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 2.1, 0, 6.283); ctx.fill();
+            } else {
+              ctx.fillStyle = (isLight ? 'rgba(255,255,255,' : 'rgba(241,248,255,') + f.a + ')';
+              ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 0.75, 0, 6.283); ctx.fill();
+            }
+          }
+        }
+
+        var cg = ctx.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.48, Math.max(w, h) * 0.46);
+        cg.addColorStop(0, isLight ? cfg.lightCardGlow : cfg.cardGlow); cg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = cg; ctx.fillRect(0, 0, w, h);
+      }
+
+      function tick(now) {
+        var dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now; elapsed += dt; mouse.vx *= 0.92; mouse.vy *= 0.92;
+        render(dt);
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener('resize', resize, { passive: true });
+      window.addEventListener('mousemove', function (e) {
+        if (mouse.active) { mouse.vx = (e.clientX - mouse.x) * 0.25; mouse.vy = (e.clientY - mouse.y) * 0.25; }
+        mouse.x = e.clientX; mouse.y = e.clientY; mouse.active = true;
       }, { passive: true });
-      cardFx.addEventListener('pointerleave', function() {
-        lastX = null;
-        lastY = null;
-      });
+
+      resize();
+      if (reducedMotion) render(0.016);
+      else requestAnimationFrame(tick);
     })();
-
-    document.getElementById('login-form').addEventListener('submit', async function(e) {
-      e.preventDefault();
-      const user = document.getElementById('username').value.trim();
-      const pass = document.getElementById('password').value;
-      const btn = document.getElementById('btn-submit');
-      const alertBox = document.getElementById('login-alert');
-      const alertText = document.getElementById('login-alert-text');
-
-      if (!user || !pass) return;
-
-      btn.disabled = true;
-      btn.style.opacity = '0.7';
-
-      try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-CSRF-Token': document.getElementById('csrf_token') ? document.getElementById('csrf_token').value : ''
-          },
-          body: JSON.stringify({ username: user, password: pass })
-        });
-
-        const data = await res.json();
-
-        if (res.ok && data.success) {
-          window.location.href = '/';
-        } else {
-          alertText.textContent = data.error || 'Credenciales inválidas. Verifica usuario y contraseña.';
-          alertBox.classList.add('visible');
-          btn.disabled = false;
-          btn.style.opacity = '1';
-        }
-      } catch (err) {
-        // Fallback a envío de formulario estándar si fetch fallara
-        document.getElementById('login-form').submit();
-      }
-    });
   </script>
 </body>
 </html>
