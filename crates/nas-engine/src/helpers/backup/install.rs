@@ -452,7 +452,7 @@ pub fn install_backup_task(runner: &Runner, id: &str) -> NasResult<String> {
     Ok(format!("tarea {id} instalada"))
 }
 
-fn ensure_unit_mounted(runner: &Runner, root_path: &str) -> NasResult<()> {
+pub(super) fn ensure_unit_mounted(runner: &Runner, root_path: &str) -> NasResult<()> {
     let Some(rest) = root_path.strip_prefix("/srv/nas/unidades/") else {
         return Ok(());
     };
@@ -543,6 +543,7 @@ fn preserved_cifs_password(cred_path: &Path) -> Option<String> {
         .map(str::to_string)
 }
 
+#[cfg(test)]
 pub(super) fn install_backup_spec_with_dirs(
     runner: &Runner,
     spec: &BackupSpec,
@@ -550,6 +551,27 @@ pub(super) fn install_backup_spec_with_dirs(
     cron_dir: &Path,
     cred_dir: &Path,
     dest_root_override: Option<&Path>,
+) -> NasResult<String> {
+    install_backup_spec_with_dirs_and_options(
+        runner,
+        spec,
+        runner_dir,
+        cron_dir,
+        cred_dir,
+        dest_root_override,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn install_backup_spec_with_dirs_and_options(
+    runner: &Runner,
+    spec: &BackupSpec,
+    runner_dir: &Path,
+    cron_dir: &Path,
+    cred_dir: &Path,
+    dest_root_override: Option<&Path>,
+    skip_initial_freeze: bool,
 ) -> NasResult<String> {
     let proto = spec.validate()?;
     let id = spec.id.trim();
@@ -678,7 +700,7 @@ pub(super) fn install_backup_spec_with_dirs(
         let _ = runner.run(&CommandSpec::new("chown").args(["root:grp_samba", &perm_str]));
         let _ = runner.run(&CommandSpec::new("chmod").args(["2770", &perm_str]));
 
-        if spec.auto_permanent {
+        if spec.auto_permanent && !skip_initial_freeze {
             let has_perm = std::fs::read_dir(&perm_task_dir)
                 .map(|entries| {
                     entries.flatten().any(|e| {
@@ -713,13 +735,23 @@ pub(super) fn install_backup_spec_with_dirs(
 
 /// Valida e instala una tarea de respaldo generando runner, cron y credenciales como root.
 pub fn install_backup_spec(runner: &Runner, spec: &BackupSpec) -> NasResult<String> {
-    install_backup_spec_with_dirs(
+    install_backup_spec_with_options(runner, spec, false)
+}
+
+/// Valida e instala una tarea de respaldo permitiendo omitir la congelación inicial síncrona.
+pub fn install_backup_spec_with_options(
+    runner: &Runner,
+    spec: &BackupSpec,
+    skip_initial_freeze: bool,
+) -> NasResult<String> {
+    install_backup_spec_with_dirs_and_options(
         runner,
         spec,
         Path::new("/usr/local/bin"),
         Path::new("/etc/cron.d"),
         Path::new("/etc/backup-credentials"),
         None,
+        skip_initial_freeze,
     )
 }
 
