@@ -392,6 +392,71 @@ fn collect_system_notifications_raw(
 
     list.extend(collect_backup_alerts(backup_dir, role, ts));
 
+    if role.has_backups() {
+        for mig in nas_engine::helpers::backup::list_permanent_migration_statuses(&paths.state_dir)
+        {
+            let task_id = &mig.task_id;
+            match mig.state.as_str() {
+                "running" => {
+                    let cur = mig.current_item.as_deref().unwrap_or("");
+                    list.push(make_notification(
+                        NotificationMeta {
+                            id: format!("backup:perm_migrate:{task_id}"),
+                            fp_parts: &[
+                                "backup:perm_migrate",
+                                task_id,
+                                "running",
+                                &mig.completed_items.to_string(),
+                                cur,
+                            ],
+                            severity: "info",
+                            view: "backups",
+                            admin_only: false,
+                            ts: mig.updated_at,
+                        },
+                        format!("Migración de permanentes en curso («{task_id}»)"),
+                        mig.message,
+                    ));
+                }
+                "completed" => {
+                    let fin = mig.finished_at.unwrap_or(mig.updated_at).to_string();
+                    list.push(make_notification(
+                        NotificationMeta {
+                            id: format!("backup:perm_migrate:{task_id}"),
+                            fp_parts: &["backup:perm_migrate", task_id, "completed", &fin],
+                            severity: if mig.skipped_conflicts > 0 {
+                                "warning"
+                            } else {
+                                "info"
+                            },
+                            view: "backups",
+                            admin_only: false,
+                            ts: mig.finished_at.unwrap_or(mig.updated_at),
+                        },
+                        format!("Migración permanente completada («{task_id}»)"),
+                        mig.message,
+                    ));
+                }
+                "failed" => {
+                    let fin = mig.finished_at.unwrap_or(mig.updated_at).to_string();
+                    list.push(make_notification(
+                        NotificationMeta {
+                            id: format!("backup:perm_migrate:{task_id}"),
+                            fp_parts: &["backup:perm_migrate", task_id, "failed", &fin],
+                            severity: "danger",
+                            view: "backups",
+                            admin_only: false,
+                            ts: mig.finished_at.unwrap_or(mig.updated_at),
+                        },
+                        format!("Error al migrar permanentes («{task_id}»)"),
+                        mig.message,
+                    ));
+                }
+                _ => {}
+            }
+        }
+    }
+
     let audit_path = paths.audit_log();
     if audit_path.is_file() {
         let log = nas_audit::AuditLog::new(&audit_path);
