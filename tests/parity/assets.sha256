@@ -27,7 +27,7 @@ f47d14daef562a5f1b06c43751f8c47fb5ded10d23af3cc4ca17e7cd906aa07f      7668  crat
 4de29fedcef21f122da957ae3528a3a2b82a950d898e0c21e191337050410afd     19693  crates/nas-web/assets/js/modules/files.js
 aeb8ef4246ebd941aa033a45ab02aab959ea3c87757fe19ffdf82830db9d064c     23307  crates/nas-web/assets/js/modules/files/render.js
 32550a0a0cfac9c8a5281347e9b77f8565e9da99396da19bde0170d8b6327d8f     14723  crates/nas-web/assets/js/modules/files/actions.js
-df86c94863b08906fd0c1cf1575221de34e8682f125d26c35208c0298a348f8b     24138  crates/nas-web/assets/js/modules/files/trash.js
+c854f3e69df6ca13247cc22fe7b4c4f27c1c5f57e92333745d0c653a0ee04f32     24332  crates/nas-web/assets/js/modules/files/trash.js
 e7f6999656a4548031053c7ae0ab1431f6ecdf17d289c5ba3863fed671a554bb     23641  crates/nas-web/assets/js/modules/files/preview.js
 29c7c55b385bafa2dc35072738e0ed130291b6f125e9cc5ec7bf4c120960d5f2      9309  crates/nas-web/assets/js/modules/files/viewers.js
 a1bd4c4c49bce289f1a5fa043636a12bcef834fbc6689a022c142f99c8ea21c3     25075  crates/nas-web/assets/js/modules/files/archive.js
