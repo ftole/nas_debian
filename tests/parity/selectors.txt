@@ -14,12 +14,14 @@
 .cp-disk-check:checked
 .cp-step
 .file-card.selected
+.kpi-card[data-extra-unit-card=
 .member-name
 .modal-backdrop, .modal-overlay
 .modal-backdrop.active, .modal-backdrop.open, .modal-overlay.active, .modal-overlay.open
 .modal-close
 .modal-dialog, .modal-dialog-preview
 .modal-header
+.nav-item[data-view=
 .perm-matrix-card
 .preview-pptx-slide-thumb
 .preview-sheet-tab
@@ -44,6 +46,7 @@ parsererror
 script, foreignObject, iframe, object, embed, animate, set, animateTransform, style, meta, link
 script, iframe, object, embed, form, base, meta
 style
+tr[data-perm-task]
 use
 app-badge-btrfs
 app-badge-rsync
@@ -89,6 +92,7 @@ btn-confirm-accept
 btn-confirm-audit-btrfs
 btn-confirm-delete
 btn-confirm-empty-trash
+btn-confirm-perm-migrate
 btn-confirm-pool-action
 btn-confirm-priv-delete
 btn-confirm-reboot
@@ -112,6 +116,7 @@ btn-new-folder
 btn-notif-browser
 btn-notif-sound
 btn-notifications
+btn-perm-migrate-skip
 btn-pptx-next
 btn-pptx-prev
 btn-preview-copy
@@ -192,6 +197,9 @@ cp-unit-id
 cp-unit-id-wrap
 cp-unmount
 dashboard-activity-feed
+dashboard-extra-units-count
+dashboard-extra-units-grid
+dashboard-extra-units-section
 del-mode-permanent
 del-mode-trash
 delete-file-name-label
@@ -306,6 +314,7 @@ modal-confirm-icon
 modal-file-preview
 modal-format-disk
 modal-group-members-title
+modal-perm-detail
 modal-prompt
 modal-prompt-fields
 modal-storage-manage
@@ -330,7 +339,15 @@ new-folder-name
 notifications-badge
 notifications-drawer
 notifications-list
+perm-detail-mismatch-banner
+perm-detail-mismatch-text
+perm-detail-summary
+perm-detail-table-body
+perm-detail-task-name
 perm-matrix-container
+perm-mig-summary
+perm-mig-task-name
+perm-mig-warning
 perms-search
 preview-archive-backbar
 preview-archive-container
