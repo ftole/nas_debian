@@ -33,11 +33,12 @@ fn remove_pool_device_valida_confirmacion_y_argumentos() {
 #[test]
 fn opciones_de_montaje_segun_tipo_de_disco() {
     let runner = Runner::new();
+    // Usar un dispositivo ficticio inexistente para validar el fallback seguro HDD sin depender del hardware local.
     assert_eq!(
-        mount_options_for(&runner, "btrfs", "/dev/sdb1"),
+        mount_options_for(&runner, "btrfs", "/dev/sdz99"),
         "rw,noatime,compress=zstd:3,space_cache=v2"
     );
-    let ext4_opts = mount_options_for(&runner, "ext4", "/dev/sdb1");
+    let ext4_opts = mount_options_for(&runner, "ext4", "/dev/sdz99");
     assert!(ext4_opts.starts_with("rw,noatime,commit=5"));
     assert!(ext4_opts.ends_with(",errors=remount-ro"));
 }
