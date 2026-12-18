@@ -31,6 +31,7 @@ fn resolve_sysfs_rotational(
     }
 
     // 1. Dispositivos apilados (LVM, dm-crypt, MD RAID): recorrer `/sys/.../slaves/*`.
+    let mut saw_stacked_slaves = false;
     for slaves_dir in [
         sys_root.join("class/block").join(dev_name).join("slaves"),
         sys_root.join("block").join(dev_name).join("slaves"),
@@ -40,6 +41,7 @@ fn resolve_sysfs_rotational(
             let mut any_non_rotational = false;
             for entry in entries.flatten() {
                 saw_slave = true;
+                saw_stacked_slaves = true;
                 let slave_name = entry.file_name().to_string_lossy().to_string();
                 match resolve_sysfs_rotational(sys_root, &slave_name, visited, depth + 1) {
                     Some(true) => return Some(true),
@@ -51,6 +53,12 @@ fn resolve_sysfs_rotational(
                 return Some(false);
             }
         }
+    }
+
+    // En `dm-*` / `md*` con esclavos reales cuyo `queue/rotational` no pudo leerse,
+    // no confiar en `dm-*/queue/rotational` porque el kernel lo deja en `1` por defecto.
+    if saw_stacked_slaves && (dev_name.starts_with("dm-") || dev_name.starts_with("md")) {
+        return None;
     }
 
     // 2. Cola directa del dispositivo en sysfs (`queue/rotational`).
@@ -128,10 +136,188 @@ pub fn detect_rotational_in_sysfs(sys_root: &Path, device_or_name: &str) -> Opti
 
     if let Some(last) = dev_name.rsplit('/').next().filter(|s| *s != dev_name) {
         let mut visited_last = HashSet::new();
-        return resolve_sysfs_rotational(sys_root, last, &mut visited_last, 0);
+        if let Some(flag) = resolve_sysfs_rotational(sys_root, last, &mut visited_last, 0) {
+            return Some(flag);
+        }
+    }
+
+    if dev_name.contains('/') {
+        let sysfs_bang = dev_name.replace('/', "!");
+        let mut visited_bang = HashSet::new();
+        return resolve_sysfs_rotational(sys_root, &sysfs_bang, &mut visited_bang, 0);
     }
 
     None
+}
+
+fn resolve_sysfs_discard_max(
+    sys_root: &Path,
+    dev_name: &str,
+    visited: &mut HashSet<String>,
+    depth: usize,
+) -> Option<u64> {
+    if depth >= 8 || dev_name.is_empty() || !visited.insert(dev_name.to_string()) {
+        return None;
+    }
+
+    for slaves_dir in [
+        sys_root.join("class/block").join(dev_name).join("slaves"),
+        sys_root.join("block").join(dev_name).join("slaves"),
+    ] {
+        if let Ok(entries) = std::fs::read_dir(&slaves_dir) {
+            let mut min_nonzero: Option<u64> = None;
+            let mut saw_slave = false;
+            for entry in entries.flatten() {
+                saw_slave = true;
+                let slave_name = entry.file_name().to_string_lossy().to_string();
+                match resolve_sysfs_discard_max(sys_root, &slave_name, visited, depth + 1) {
+                    Some(0) => return Some(0),
+                    Some(val) => {
+                        min_nonzero = Some(min_nonzero.map_or(val, |cur| cur.min(val)));
+                    }
+                    None => {}
+                }
+            }
+            if saw_slave {
+                if let Some(val) = min_nonzero {
+                    return Some(val);
+                }
+            }
+        }
+    }
+
+    for disc_path in [
+        sys_root
+            .join("class/block")
+            .join(dev_name)
+            .join("queue/discard_max_bytes"),
+        sys_root
+            .join("block")
+            .join(dev_name)
+            .join("queue/discard_max_bytes"),
+    ] {
+        if let Ok(raw) = std::fs::read_to_string(&disc_path) {
+            if let Ok(val) = raw.trim().parse::<u64>() {
+                return Some(val);
+            }
+        }
+    }
+
+    if let Some(parent_name) = parent_disk(dev_name) {
+        if parent_name != dev_name {
+            return resolve_sysfs_discard_max(sys_root, &parent_name, visited, depth + 1);
+        }
+    }
+
+    None
+}
+
+/// Detecta `queue/discard_max_bytes` de un dispositivo (`0` = sin soporte TRIM).
+pub fn detect_device_discard_max_bytes(runner: &Runner, device: &str) -> Option<u64> {
+    let device = clean_block_source(device);
+    if device.is_empty() {
+        return None;
+    }
+    let resolved = if device.starts_with("/dev/") {
+        std::fs::canonicalize(device)
+            .ok()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|| device.to_string())
+    } else {
+        device.to_string()
+    };
+    let dev_name = resolved
+        .trim_start_matches("/dev/")
+        .trim_end_matches('/')
+        .replace('/', "!");
+    let mut visited = HashSet::new();
+    if let Some(val) = resolve_sysfs_discard_max(Path::new("/sys"), &dev_name, &mut visited, 0) {
+        return Some(val);
+    }
+
+    for args in [
+        ["-nso", "DISC-MAX", "-b", device],
+        ["-ndo", "DISC-MAX", "-b", device],
+    ] {
+        if let Ok(out) = runner.run(
+            &CommandSpec::new("lsblk")
+                .args(args)
+                .timeout(std::time::Duration::from_secs(5)),
+        ) {
+            if out.is_success() {
+                let mut min_nonzero: Option<u64> = None;
+                for line in out.stdout.lines() {
+                    if let Ok(val) = line.trim().parse::<u64>() {
+                        if val == 0 {
+                            return Some(0);
+                        }
+                        min_nonzero = Some(min_nonzero.map_or(val, |cur| cur.min(val)));
+                    }
+                }
+                if min_nonzero.is_some() {
+                    return min_nonzero;
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Detecta el transporte del dispositivo (`nvme`, `sata`, `usb`, `sas`, ...) mediante `lsblk`.
+pub fn detect_device_transport(runner: &Runner, device: &str) -> Option<String> {
+    let device = clean_block_source(device);
+    if device.is_empty() {
+        return None;
+    }
+    let base_name = device.trim_start_matches("/dev/");
+    if base_name.starts_with("nvme") {
+        return Some("nvme".to_string());
+    }
+    for args in [["-nso", "TRAN", device], ["-ndo", "TRAN", device]] {
+        if let Ok(out) = runner.run(
+            &CommandSpec::new("lsblk")
+                .args(args)
+                .timeout(std::time::Duration::from_secs(5)),
+        ) {
+            if out.is_success() {
+                for line in out.stdout.lines() {
+                    let t = line.trim().to_ascii_lowercase();
+                    if !t.is_empty() {
+                        return Some(t);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Clasifica un dispositivo físico/lógico como etiqueta legible y booleano flash.
+pub fn classify_media_type(runner: &Runner, device: &str) -> (&'static str, Option<bool>) {
+    let clean = clean_block_source(device);
+    let target = resolve_target_device(clean);
+    let probe = target.as_deref().unwrap_or(clean);
+    let rota = detect_device_rotational(runner, probe).or_else(|| {
+        if probe.contains("nvme") {
+            Some(false)
+        } else {
+            None
+        }
+    });
+    let label = match rota {
+        Some(false) => {
+            if probe.contains("nvme")
+                || detect_device_transport(runner, probe).as_deref() == Some("nvme")
+            {
+                "NVMe (Flash)"
+            } else {
+                "SSD (Flash)"
+            }
+        }
+        Some(true) => "HDD (Mecánico)",
+        None => "Desconocido",
+    };
+    (label, rota)
 }
 
 /// Detecta de forma robusta si un dispositivo (`/dev/...`, LVM, MD RAID o VM) es rotacional.
@@ -325,4 +511,104 @@ pub fn detect_path_rotational(runner: &Runner, path: &Path) -> Option<bool> {
         .filter(|s| s.starts_with("/dev/"))
         .or_else(|| mount_source_from_proc_mounts(existing))?;
     detect_device_rotational(runner, &source)
+}
+
+fn volume_member_devices(runner: &Runner, path: &str) -> Vec<String> {
+    let fstype = findmnt_value(runner, path, "FSTYPE").unwrap_or_default();
+    let source = findmnt_value(runner, path, "SOURCE")
+        .filter(|s| s.starts_with("/dev/"))
+        .or_else(|| mount_source_from_proc_mounts(Path::new(path)));
+    let mut members = Vec::new();
+    if let Some(src) = &source {
+        let clean = clean_block_source(src);
+        if fstype.eq_ignore_ascii_case("btrfs") {
+            if let Ok(lsblk_devs) = super::pools::lsblk_devices_with_uuid(runner) {
+                let pools = super::parsers::btrfs_pools_from_lsblk(&lsblk_devs);
+                if let Some(found) = pools.into_iter().find(|p| {
+                    p.mountpoint.as_deref() == Some(path) || p.devices.iter().any(|d| d == clean)
+                }) {
+                    members = found.devices;
+                }
+            }
+        }
+        if members.is_empty() && clean.starts_with("/dev/") {
+            members.push(clean.to_string());
+        }
+    }
+    members
+}
+
+/// Verifica si un volumen montado es elegible para TRIM (`fstrim`) sin arriesgar HDDs ni controladores incompatibles.
+pub fn check_trim_eligible(runner: &Runner, path: &str) -> nas_core::NasResult<()> {
+    let fstype = findmnt_value(runner, path, "FSTYPE").ok_or_else(|| {
+        nas_core::NasError::NotFound(format!("el volumen {path} no está montado"))
+    })?;
+    if path_is_mounted_readonly(Path::new(path)) {
+        return Err(nas_core::NasError::Denied(format!(
+            "TRIM bloqueado: {path} está montado en modo solo lectura (ro)"
+        )));
+    }
+    let members = volume_member_devices(runner, path);
+    if members.is_empty() {
+        return Err(nas_core::NasError::Invalid(format!(
+            "TRIM no disponible: no se pudo identificar el dispositivo físico de {path} ({fstype})"
+        )));
+    }
+    for dev in &members {
+        let target = resolve_target_device(dev);
+        let probe = target.as_deref().unwrap_or(dev.as_str());
+        match detect_device_rotational(runner, probe) {
+            Some(false) => {}
+            Some(true) => {
+                return Err(nas_core::NasError::Invalid(format!(
+                    "TRIM no permitido: el volumen {path} usa disco mecánico HDD ({probe}); TRIM es exclusivo para SSD/NVMe"
+                )));
+            }
+            None => {
+                return Err(nas_core::NasError::Invalid(format!(
+                    "TRIM bloqueado por seguridad: no se pudo verificar si {probe} es SSD o HDD"
+                )));
+            }
+        }
+        if detect_device_discard_max_bytes(runner, probe) == Some(0) {
+            return Err(nas_core::NasError::Invalid(format!(
+                "TRIM no soportado: el disco o controlador de {probe} reporta discard_max_bytes = 0"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Verifica si un volumen montado es elegible para `btrfs scrub` (Btrfs sano, no `ro` y sin SMART FAILED).
+pub fn check_btrfs_scrub_eligible(runner: &Runner, path: &str) -> nas_core::NasResult<()> {
+    let fstype = findmnt_value(runner, path, "FSTYPE").ok_or_else(|| {
+        nas_core::NasError::NotFound(format!("el volumen {path} no está montado"))
+    })?;
+    if !fstype.eq_ignore_ascii_case("btrfs") {
+        return Err(nas_core::NasError::Invalid(format!(
+            "Scrub Btrfs no disponible: {path} utiliza {fstype}, no Btrfs"
+        )));
+    }
+    let health = check_path_storage_health(runner, Path::new(path));
+    if !health.healthy {
+        return Err(nas_core::NasError::Denied(format!(
+            "Scrub bloqueado por salud de almacenamiento: {}",
+            health.detail
+        )));
+    }
+    if let Ok(out) = runner.run(
+        &CommandSpec::new("btrfs")
+            .args(["scrub", "status", path])
+            .timeout(std::time::Duration::from_secs(10)),
+    ) {
+        if out.is_success() {
+            let parsed = crate::parsers::scrub::parse_scrub_status(&out.stdout);
+            if parsed.running {
+                return Err(nas_core::NasError::Invalid(format!(
+                    "Ya hay un scrub Btrfs en ejecución sobre {path}"
+                )));
+            }
+        }
+    }
+    Ok(())
 }
