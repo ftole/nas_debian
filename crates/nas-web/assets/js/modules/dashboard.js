@@ -5,7 +5,10 @@ async function refreshDashboardMetrics() {
   if (icon) icon.classList.add('spin');
 
   try {
-    const res = await apiFetch('/api/metrics');
+    const [res, unitsRes] = await Promise.all([
+      apiFetch('/api/metrics'),
+      apiFetch('/api/storage/units', { silentToast: true }).catch(() => null),
+    ]);
     const d = res.data || res;
 
     if (d.system) {
@@ -118,6 +121,11 @@ async function refreshDashboardMetrics() {
       }
     }
 
+    if (unitsRes) {
+      const unitsPayload = unitsRes.data || unitsRes;
+      renderDashboardExtraUnits(Array.isArray(unitsPayload.units) ? unitsPayload.units : []);
+    }
+
     loadDashboardActivity();
     return true;
   } catch (e) {
@@ -158,6 +166,111 @@ async function loadDashboardActivity() {
     }).join('');
   } catch (e) {
     feed.innerHTML = '<p style="color:var(--accent-danger);">No se pudo cargar la actividad reciente.</p>';
+  }
+}
+
+function renderDashboardExtraUnits(units) {
+  const section = document.getElementById('dashboard-extra-units-section');
+  const grid = document.getElementById('dashboard-extra-units-grid');
+  const countBadge = document.getElementById('dashboard-extra-units-count');
+  if (!section || !grid) return;
+
+  const extra = (units || []).filter(u => u && !u.is_main && u.id !== 'principal');
+  if (extra.length === 0) {
+    section.style.display = 'none';
+    grid.innerHTML = '';
+    if (countBadge) countBadge.textContent = '0 unidades';
+    return;
+  }
+
+  section.style.display = '';
+  if (countBadge) {
+    countBadge.textContent = `${extra.length} ${extra.length === 1 ? 'unidad' : 'unidades'}`;
+  }
+
+  const canOpenStorage = Boolean(document.querySelector('.nav-item[data-view="storage"]'));
+
+  grid.innerHTML = extra.map(u => {
+    const pct = Math.min(100, Math.max(0, Number(u.usage_percent || 0)));
+    const usedGb = escapeHtml(String(u.used_gb ?? 0));
+    const totalGb = escapeHtml(String(u.total_gb ?? 0));
+    const fsLabel = escapeHtml(String(u.filesystem || 'N/A').toUpperCase());
+    const mediaLabel = escapeHtml(String(u.device_type || 'Disco'));
+    const unitId = escapeHtml(String(u.id || ''));
+    const unitPath = escapeHtml(String(u.path || ''));
+
+    let barColor = 'var(--accent-primary)';
+    let borderStyle = '';
+    let badgeClass = 'badge badge-ok';
+    let badgeText = `Montada (${pct}%)`;
+
+    if (u.is_readonly) {
+      barColor = 'var(--accent-danger)';
+      borderStyle = 'border-color: var(--accent-danger);';
+      badgeClass = 'badge badge-err';
+      badgeText = 'Solo lectura';
+    } else if (pct >= 90) {
+      barColor = 'var(--accent-danger)';
+      borderStyle = 'border-color: var(--accent-danger);';
+      badgeClass = 'badge badge-err';
+      badgeText = `Crítico (${pct}%)`;
+    } else if (pct >= 80) {
+      barColor = 'var(--accent-warning)';
+      borderStyle = 'border-color: var(--accent-warning);';
+      badgeClass = 'badge badge-warn';
+      badgeText = `Alerta (${pct}%)`;
+    }
+
+    const trimMeta = u.supports_trim ? ' • TRIM' : '';
+    const extraAlert = u.is_readonly
+      ? `<div class="alert-box alert-box-danger" style="margin-top:8px;">
+           <svg class="icon icon-sm" style="flex-shrink:0;"><use href="#icon-alert-triangle"></use></svg>
+           <span style="font-size:12px;">Unidad montada en solo lectura. Revisa la salud del disco en Almacenamiento.</span>
+         </div>`
+      : (pct >= 90
+          ? `<div class="alert-box alert-box-danger" style="margin-top:8px;">
+               <svg class="icon icon-sm" style="flex-shrink:0;"><use href="#icon-alert-triangle"></use></svg>
+               <span style="font-size:12px;">Capacidad crítica superada (${pct}%). Libera espacio o migra respaldos.</span>
+             </div>`
+          : '');
+
+    const cardAttrs = canOpenStorage
+      ? 'data-extra-unit-card="1" role="button" tabindex="0" title="Abrir administración de almacenamiento" style="cursor:pointer; ' + borderStyle + '"'
+      : `style="${borderStyle}"`;
+
+    return `
+      <div class="kpi-card" ${cardAttrs}>
+        <div class="kpi-header">
+          <span>${unitId} <small style="color:var(--text-muted); font-weight:400;">(${unitPath})</small></span>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="${badgeClass}" style="font-size:11px;">${escapeHtml(badgeText)}</span>
+            <div class="kpi-icon-wrap"><svg class="icon"><use href="#icon-hard-drive"></use></svg></div>
+          </div>
+        </div>
+        <div class="kpi-val">${usedGb} GB <small style="font-size:12px; color:var(--text-secondary);">/ ${totalGb} GB</small></div>
+        <div class="progress-bar-wrap">
+          <div class="progress-bar-fill" style="width:${pct}%; background:${barColor};"></div>
+        </div>
+        <div class="kpi-sub">
+          <span>Sistema: <strong>${fsLabel}</strong> • ${mediaLabel}${trimMeta}</span>
+        </div>
+        ${extraAlert}
+      </div>
+    `;
+  }).join('');
+
+  if (canOpenStorage) {
+    grid.querySelectorAll('.kpi-card[data-extra-unit-card="1"]').forEach(card => {
+      card.addEventListener('click', () => {
+        if (typeof switchView === 'function') switchView('storage');
+      });
+      card.addEventListener('keydown', evt => {
+        if ((evt.key === 'Enter' || evt.key === ' ') && typeof switchView === 'function') {
+          evt.preventDefault();
+          switchView('storage');
+        }
+      });
+    });
   }
 }
 
