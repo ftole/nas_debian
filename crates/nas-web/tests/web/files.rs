@@ -905,3 +905,71 @@ async fn files_upload_rechaza_root_backups_sin_escribir_en_staging() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn files_trash_respeta_rol_backup_y_lista_papelera_de_raiz() {
+    struct CleanupGuard(std::path::PathBuf);
+    impl Drop for CleanupGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let dir = temp_dir("files-trash-backup-role");
+    let _guard = CleanupGuard(dir.clone());
+    let paths = paths_for(&dir);
+    std::fs::create_dir_all(paths.data_root.join(".trash/.meta")).expect("trash meta");
+    std::fs::create_dir_all(paths.data_root.join("BACKUPS_HISTORICOS/t1")).expect("bkp");
+    std::fs::write(
+        paths.data_root.join(".trash/1700000000_bkp.txt"),
+        "respaldo",
+    )
+    .expect("trash file");
+    std::fs::write(
+        paths.data_root.join(".trash/.meta/1700000000_bkp.txt"),
+        r#"{"original_path":"BACKUPS_HISTORICOS/t1/bkp.txt","filename":"bkp.txt","deleted_by":"admin","deleted_at":"2026-12-18 12:00:00","privileged":true}"#,
+    )
+    .expect("trash meta file");
+
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
+        .expect("usuario");
+    let auth = Auth::new(db, 3600, false);
+    let app_backup = router(AppState::new(auth, paths.clone(), ServerRole::Backup));
+    let cookie = cookie_for(&app_backup).await;
+
+    let forbidden_res = app_backup
+        .clone()
+        .oneshot(get("/api/files/trash?root=nas", &cookie))
+        .await
+        .expect("req");
+    assert_eq!(forbidden_res.status(), StatusCode::FORBIDDEN);
+
+    for ok_uri in [
+        "/api/files/trash?root=backups",
+        "/api/files/trash?root=permanent",
+        "/api/files/trash",
+    ] {
+        let res = app_backup
+            .clone()
+            .oneshot(get(ok_uri, &cookie))
+            .await
+            .expect("req");
+        assert_eq!(res.status(), StatusCode::OK, "uri {ok_uri}");
+        let payload: serde_json::Value = serde_json::from_str(&body_text(res).await).expect("json");
+        assert_eq!(payload["data"]["count"], 1, "uri {ok_uri}");
+        assert_eq!(
+            payload["data"]["items"][0]["filename"], "bkp.txt",
+            "uri {ok_uri}"
+        );
+    }
+
+    let (app_files, _dir_files) = app(ServerRole::Arquivos);
+    let files_cookie = cookie_for(&app_files).await;
+    let archivos_forbidden = app_files
+        .clone()
+        .oneshot(get("/api/files/trash?root=backups", &files_cookie))
+        .await
+        .expect("req");
+    assert_eq!(archivos_forbidden.status(), StatusCode::FORBIDDEN);
+}
