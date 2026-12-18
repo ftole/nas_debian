@@ -447,3 +447,48 @@ fn resuelve_montaje_superior_en_montajes_apilados() {
         Some(("/dev/sda1".to_string(), "rw,noatime".to_string()))
     );
 }
+
+#[test]
+fn detecta_tran_disc_max_y_dm_sin_esclavos_legibles() {
+    let json = r#"{
+      "blockdevices": [
+        {"name":"sdb","size":"232.9G","type":"disk","tran":"sata","disc-max":"2G","rota":false,"children":[]},
+        {"name":"sda","size":"232.9G","type":"disk","tran":"sata","disc-max":"0B","rota":true,"children":[]},
+        {"name":"nvme0n1","size":"238.5G","type":"disk","tran":"nvme","disc-max":2199023255040,"rota":null,"children":[]}
+      ]
+    }"#;
+    let parsed = crate::parsers::lsblk::parse(json).expect("lsblk");
+    let list = compute_disks_from_lsblk(&parsed, &["nvme0n1".to_string()]);
+    assert_eq!(list[0].rotational, Some(false));
+    assert_eq!(list[0].transport.as_deref(), Some("sata"));
+    assert_eq!(list[0].disc_max_bytes, Some(2 * 1024 * 1024 * 1024));
+    assert_eq!(list[1].rotational, Some(true));
+    assert_eq!(list[1].disc_max_bytes, Some(0));
+    assert_eq!(list[2].rotational, Some(false));
+    assert_eq!(list[2].transport.as_deref(), Some("nvme"));
+
+    // Si dm-0 tiene esclavo sin queue/rotational legible, no debe devolver 1 por defecto del kernel.
+    struct TempGuard(std::path::PathBuf);
+    impl Drop for TempGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let sys = std::env::temp_dir().join(format!("nas-dm-sys-{}-{nanos}", std::process::id()));
+    let _guard = TempGuard(sys.clone());
+    std::fs::create_dir_all(sys.join("block/dm-0/slaves/unknown0")).unwrap();
+    std::fs::create_dir_all(sys.join("block/dm-0/queue")).unwrap();
+    std::fs::write(sys.join("block/dm-0/queue/rotational"), "1\n").unwrap();
+    assert_eq!(super::detect_rotational_in_sysfs(&sys, "/dev/dm-0"), None);
+}
+
+#[test]
+fn trim_y_scrub_rechazan_ruta_no_montada() {
+    let runner = nas_exec::Runner::new();
+    assert!(super::check_trim_eligible(&runner, "/ruta/inexistente/nas-test").is_err());
+    assert!(super::check_btrfs_scrub_eligible(&runner, "/ruta/inexistente/nas-test").is_err());
+}
