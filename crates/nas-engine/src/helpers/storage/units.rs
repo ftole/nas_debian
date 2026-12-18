@@ -202,6 +202,7 @@ pub fn scrub_unit_status(runner: &Runner, unit: &str) -> NasResult<String> {
 /// Inicia `btrfs scrub start` de `/srv/nas` o de una unidad `/srv/nas/unidades/<id>`.
 pub fn scrub_unit_start(runner: &Runner, unit: &str) -> NasResult<String> {
     let mount_dir = resolve_unit_mount_dir(unit)?;
+    crate::storage::check_btrfs_scrub_eligible(runner, &mount_dir)?;
     let out = runner.run(
         &CommandSpec::new("btrfs")
             .args(["scrub", "start", "-c", "3", &mount_dir])
@@ -221,6 +222,7 @@ pub fn scrub_unit_start(runner: &Runner, unit: &str) -> NasResult<String> {
 /// Ejecuta `fstrim -v` sobre `/srv/nas` o sobre una unidad `/srv/nas/unidades/<id>`.
 pub fn trim_unit(runner: &Runner, unit: &str) -> NasResult<String> {
     let mount_dir = resolve_unit_mount_dir(unit)?;
+    crate::storage::check_trim_eligible(runner, &mount_dir)?;
     let out = runner.run(
         &CommandSpec::new("fstrim")
             .args(["-v", &mount_dir])
