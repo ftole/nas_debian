@@ -286,9 +286,22 @@ pub async fn system_applications(
                     "active": is_btrfs,
                     "filesystem": fs,
                     "compression": if is_btrfs { "zstd:3" } else { "n/a" },
-                    "scrub_status": if is_btrfs { "programado" } else { "no disponible" },
-                    "scrub_errors": "0 errores",
-                    "schedule": "mensual (día 1, 02:00)",
+                    "scrub_status": if is_btrfs {
+                        if std::path::Path::new("/etc/cron.d/nas-btrfs-scrub").exists() {
+                            "programado"
+                        } else {
+                            "disponible"
+                        }
+                    } else {
+                        "no disponible"
+                    },
+                    "scrub_errors": if is_btrfs {
+                        let io_errs = overview.as_ref().map(|o| o.io_errors_total).unwrap_or(0);
+                        format!("{io_errs} errores")
+                    } else {
+                        "n/a".to_string()
+                    },
+                    "schedule": if is_btrfs { "mensual (día 1, 02:00)" } else { "no aplica" },
                 },
                 "rsync": {
                     "tasks_count": tasks,
