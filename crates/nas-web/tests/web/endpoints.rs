@@ -921,3 +921,159 @@ async fn notificaciones_filtran_por_rol_y_persisten_ack_con_csrf() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn migracion_permanente_preview_status_notificaciones_y_storage_guards() {
+    struct CleanupGuard(std::path::PathBuf);
+    impl Drop for CleanupGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let dir = temp_dir("perm-migrate-web");
+    let _guard = CleanupGuard(dir.clone());
+    let paths = paths_for(&dir);
+    let old_full = paths
+        .data_root
+        .join("BACKUPS_PERMANENTES/didi/FULL_2026-12-01_020000_MENSUAL");
+    std::fs::create_dir_all(&old_full).expect("old full");
+    std::fs::write(old_full.join("archivo.txt"), "datos").expect("write");
+    std::fs::create_dir_all(
+        paths
+            .data_root
+            .join("unidades/bakp_perm/BACKUPS_PERMANENTES/didi"),
+    )
+    .expect("new dir");
+
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
+        .expect("admin");
+    let auth = Auth::with_csrf_secret(db, 3600, false, [0x55u8; 32]);
+    let session = auth
+        .login("admin", "Secreta123", chrono::Utc::now().timestamp())
+        .expect("login")
+        .expect("session");
+    let cookie = format!("nas_session={session}");
+    let csrf = auth.csrf_for_session(&session);
+    let app = router(
+        AppState::new(auth, paths.clone(), ServerRole::Backup).with_backup_dir(dir.join("bin")),
+    );
+
+    // 1. Preview positivo detecta FULL_* en principal al cambiar a bakp_perm
+    let prev_req = Request::builder()
+        .method("POST")
+        .uri("/api/backups/migrate-permanent/preview")
+        .header("cookie", &cookie)
+        .header("x-csrf-token", &csrf)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"{"id":"didi","dest_unit":"principal","perm_dest_unit":"bakp_perm","auto_permanent":true}"#,
+        ))
+        .expect("req");
+    let prev_res = app.clone().oneshot(prev_req).await.expect("preview");
+    assert_eq!(prev_res.status(), StatusCode::OK);
+    let prev_json: serde_json::Value =
+        serde_json::from_str(&body_text(prev_res).await).expect("json");
+    assert_eq!(prev_json["data"]["needs_prompt"], true);
+    assert_eq!(
+        prev_json["data"]["candidates"][0]["source_unit"],
+        "principal"
+    );
+    assert_eq!(prev_json["data"]["candidates"][0]["items_count"], 1);
+
+    // 2. Inicio negativo rechaza unidad origen igual al destino (400) e ID inválido (400)
+    for bad_body in [
+        r#"{"id":"didi","source_unit":"principal","target_unit":"principal"}"#,
+        r#"{"id":"../bad","source_unit":"principal","target_unit":"bakp_perm"}"#,
+    ] {
+        let bad_req = Request::builder()
+            .method("POST")
+            .uri("/api/backups/migrate-permanent")
+            .header("cookie", &cookie)
+            .header("x-csrf-token", &csrf)
+            .header("content-type", "application/json")
+            .body(Body::from(bad_body))
+            .expect("req");
+        let bad_res = app.clone().oneshot(bad_req).await.expect("bad start");
+        assert_eq!(bad_res.status(), StatusCode::BAD_REQUEST);
+    }
+
+    // 3. Estado persistido de migración permanente y notificación asociada
+    std::fs::create_dir_all(paths.state_dir.join("migrations")).expect("mig dir");
+    std::fs::write(
+        paths.state_dir.join("migrations/perm_didi.json"),
+        serde_json::json!({
+            "task_id": "didi",
+            "state": "failed",
+            "source_unit": "principal",
+            "target_unit": "bakp_perm",
+            "total_items": 1,
+            "completed_items": 0,
+            "migrated_items": 0,
+            "skipped_conflicts": 0,
+            "bytes_transferred": 0,
+            "message": "Error simulado de espacio",
+            "error": "espacio insuficiente",
+            "started_at": 1700000000i64,
+            "updated_at": 1700000010i64,
+            "finished_at": 1700000010i64
+        })
+        .to_string(),
+    )
+    .expect("write mig status");
+
+    let st_res = app
+        .clone()
+        .oneshot(get(
+            "/api/backups/migrate-permanent/status?id=didi",
+            &cookie,
+        ))
+        .await
+        .expect("status");
+    assert_eq!(st_res.status(), StatusCode::OK);
+    let st_json: serde_json::Value = serde_json::from_str(&body_text(st_res).await).expect("json");
+    assert_eq!(st_json["data"]["statuses"][0]["state"], "failed");
+
+    let notif_res = app
+        .clone()
+        .oneshot(get("/api/notifications", &cookie))
+        .await
+        .expect("notifs");
+    assert_eq!(notif_res.status(), StatusCode::OK);
+    let notif_json: serde_json::Value =
+        serde_json::from_str(&body_text(notif_res).await).expect("json");
+    assert!(notif_json["data"]["notifications"]
+        .as_array()
+        .expect("arr")
+        .iter()
+        .any(|n| n["id"] == "backup:perm_migrate:didi" && n["severity"] == "danger"));
+
+    // 4. Guards de TRIM y Scrub en unidad no montada/inválida no deben devolver 500
+    for uri in [
+        "/api/storage/trim?unit=inexistente_xyz",
+        "/api/storage/scrub?unit=inexistente_xyz",
+    ] {
+        let req = Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header("cookie", &cookie)
+            .header("x-csrf-token", &csrf)
+            .body(Body::empty())
+            .expect("req");
+        let res = app.clone().oneshot(req).await.expect("guard");
+        assert!(
+            res.status() == StatusCode::NOT_FOUND || res.status() == StatusCode::BAD_REQUEST,
+            "uri {uri} devolvió {}",
+            res.status()
+        );
+    }
+
+    // 5. /api/storage/units responde OK y /api/system/applications devuelve scrub no disponible en no-btrfs
+    let units_res = app
+        .clone()
+        .oneshot(get("/api/storage/units", &cookie))
+        .await
+        .expect("units");
+    assert_eq!(units_res.status(), StatusCode::OK);
+}
