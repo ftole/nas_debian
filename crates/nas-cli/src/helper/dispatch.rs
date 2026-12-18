@@ -307,11 +307,13 @@ pub fn run_helper(action: HelperAction, json: bool) -> NasResult<ExitCode> {
         },
         HelperAction::BackupManage { action } => match action {
             BackupManageAction::Install { id } => backup::install_backup_task(&runner, &id)?,
-            BackupManageAction::InstallSpec => {
+            BackupManageAction::InstallSpec {
+                skip_initial_freeze,
+            } => {
                 let raw = read_stdin_line()?;
                 let spec: nas_engine::backup_spec::BackupSpec = serde_json::from_str(&raw)
                     .map_err(|e| NasError::Invalid(format!("especificación JSON inválida: {e}")))?;
-                backup::install_backup_spec(&runner, &spec)?
+                backup::install_backup_spec_with_options(&runner, &spec, skip_initial_freeze)?
             }
             BackupManageAction::WriteCron {
                 id,
@@ -442,6 +444,35 @@ pub fn run_helper(action: HelperAction, json: bool) -> NasResult<ExitCode> {
             } => backup::restore_backup(&runner, &id, &snapshot, target.as_deref())?,
             BackupManageAction::DeletePermanent { id, name } => {
                 backup::delete_permanent_backup(&runner, &id, &name)?
+            }
+            BackupManageAction::MigratePermanent {
+                id,
+                source_unit,
+                target_unit,
+            } => {
+                let paths = nas_core::NasPaths::from_env();
+                backup::launch_permanent_migration(
+                    &runner,
+                    &paths,
+                    &id,
+                    &source_unit,
+                    &target_unit,
+                )?
+            }
+            BackupManageAction::MigratePermanentWorker {
+                id,
+                source_unit,
+                target_unit,
+            } => {
+                let paths = nas_core::NasPaths::from_env();
+                let st = backup::execute_permanent_migration(
+                    &runner,
+                    &paths,
+                    &id,
+                    &source_unit,
+                    &target_unit,
+                )?;
+                st.message
             }
         },
         HelperAction::StorageApply { action } => match action {
