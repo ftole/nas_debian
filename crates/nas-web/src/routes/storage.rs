@@ -92,10 +92,16 @@ fn collect_storage_payload(paths: &nas_core::NasPaths) -> Result<serde_json::Val
         .iter()
         .map(|disk| {
             let mut row = serde_json::to_value(disk).unwrap_or_default();
-            let is_part = disk.children_count == 0
-                && (disk.fstype.as_deref().is_some_and(|fs| !fs.is_empty())
-                    || disk.name.chars().last().is_some_and(|c| c.is_ascii_digit()));
-            row["type"] = serde_json::json!(if is_part { "part" } else { "disk" });
+            row["type"] = serde_json::json!("disk");
+            row["media_type"] = serde_json::json!(match disk.rotational {
+                Some(false)
+                    if disk.transport.as_deref() == Some("nvme")
+                        || disk.name.starts_with("nvme") =>
+                    "NVMe (Flash)",
+                Some(false) => "SSD (Flash)",
+                Some(true) => "HDD (Mecánico)",
+                None => "Desconocido",
+            });
             row["mount"] = serde_json::json!(disk.mountpoint.clone().unwrap_or_default());
             row["children_count"] = serde_json::json!(disk.children_count);
             row["is_os_disk"] = serde_json::json!(disk.protected);
@@ -180,11 +186,13 @@ pub async fn storage_units(State(state): State<AppState>, _user: AuthenticatedUs
                     "usage_percent": overview.usage_percent,
                     "is_btrfs": overview.is_btrfs,
                     "supports_trim": overview.supports_trim,
+                    "device_type": overview.device_type,
                     "is_readonly": overview.is_readonly,
                     "data_root_on_os_disk": overview.data_root_on_os_disk,
                     "pool_devices": overview.pool_devices,
                     "data_profile": overview.data_profile,
                     "metadata_profile": overview.metadata_profile,
+                    "io_errors_total": overview.io_errors_total,
                 }));
             }
 
@@ -223,11 +231,13 @@ pub async fn storage_units(State(state): State<AppState>, _user: AuthenticatedUs
                             "usage_percent": overview.usage_percent,
                             "is_btrfs": overview.is_btrfs,
                             "supports_trim": overview.supports_trim,
+                            "device_type": overview.device_type,
                             "is_readonly": overview.is_readonly,
                             "data_root_on_os_disk": overview.data_root_on_os_disk,
                             "pool_devices": overview.pool_devices,
                             "data_profile": overview.data_profile,
                             "metadata_profile": overview.metadata_profile,
+                            "io_errors_total": overview.io_errors_total,
                         }));
                     }
                 }
@@ -393,16 +403,35 @@ pub async fn storage_scrub_start(
     let target = state.paths.data_root.to_string_lossy().to_string();
     let audit_target = unit.clone().unwrap_or_else(|| "principal".to_string());
     match state
-        .run_heavy_blocking(move || {
-            if let Some(ref u) = unit {
-                nas_engine::storage_ops::unit_scrub_start(&Runner::new(), u)
+        .run_heavy_blocking(move || -> nas_core::NasResult<String> {
+            let runner = Runner::new();
+            let check_path = if let Some(ref u) = unit {
+                format!("/srv/nas/unidades/{u}")
             } else {
-                run_json(
-                    nas_exec::CommandSpec::new("btrfs")
+                target.clone()
+            };
+            nas_engine::storage::check_btrfs_scrub_eligible(&runner, &check_path)?;
+            if let Some(ref u) = unit {
+                nas_engine::storage_ops::unit_scrub_start(&runner, u).map_err(NasError::Invalid)
+            } else if target == "/srv/nas" {
+                nas_engine::storage_ops::unit_scrub_start(&runner, "principal")
+                    .map_err(NasError::Invalid)
+            } else {
+                let out = runner.run(
+                    &nas_exec::CommandSpec::new("btrfs")
                         .args(["scrub", "start", &target])
                         .sudo(nas_exec::SudoMode::Passwordless)
                         .timeout(std::time::Duration::from_secs(30)),
-                )
+                )?;
+                if out.is_success() {
+                    Ok(out.stdout)
+                } else {
+                    Err(NasError::Command {
+                        command: out.command,
+                        code: out.code,
+                        stderr: out.stderr,
+                    })
+                }
             }
         })
         .await
@@ -432,10 +461,10 @@ pub async fn storage_scrub_start(
                 "storage_scrub_start",
                 &audit_target,
                 "FAILED",
-                &error,
+                &error.to_string(),
             )
             .await;
-            server_error(&error)
+            error_response(error)
         }
         Err(_) => {
             audit_ip(
@@ -470,16 +499,34 @@ pub async fn storage_trim(
     let target = state.paths.data_root.to_string_lossy().to_string();
     let audit_target = unit.clone().unwrap_or_else(|| "principal".to_string());
     match state
-        .run_heavy_blocking(move || {
-            if let Some(ref u) = unit {
-                nas_engine::storage_ops::unit_trim(&Runner::new(), u)
+        .run_heavy_blocking(move || -> nas_core::NasResult<String> {
+            let runner = Runner::new();
+            let check_path = if let Some(ref u) = unit {
+                format!("/srv/nas/unidades/{u}")
             } else {
-                run_json(
-                    nas_exec::CommandSpec::new("fstrim")
+                target.clone()
+            };
+            nas_engine::storage::check_trim_eligible(&runner, &check_path)?;
+            if let Some(ref u) = unit {
+                nas_engine::storage_ops::unit_trim(&runner, u).map_err(NasError::Invalid)
+            } else if target == "/srv/nas" {
+                nas_engine::storage_ops::unit_trim(&runner, "principal").map_err(NasError::Invalid)
+            } else {
+                let out = runner.run(
+                    &nas_exec::CommandSpec::new("fstrim")
                         .args(["-v", &target])
                         .sudo(nas_exec::SudoMode::Passwordless)
                         .timeout(std::time::Duration::from_secs(120)),
-                )
+                )?;
+                if out.is_success() {
+                    Ok(out.stdout)
+                } else {
+                    Err(NasError::Command {
+                        command: out.command,
+                        code: out.code,
+                        stderr: out.stderr,
+                    })
+                }
             }
         })
         .await
@@ -509,10 +556,10 @@ pub async fn storage_trim(
                 "storage_trim",
                 &audit_target,
                 "FAILED",
-                &error,
+                &error.to_string(),
             )
             .await;
-            server_error(&error)
+            error_response(error)
         }
         Err(_) => {
             audit_ip(
