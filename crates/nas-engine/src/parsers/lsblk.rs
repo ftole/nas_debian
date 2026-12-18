@@ -27,6 +27,10 @@ struct RawDevice {
     #[serde(default)]
     uuid: Option<String>,
     #[serde(default)]
+    tran: Option<String>,
+    #[serde(rename = "disc-max", default)]
+    disc_max: Option<SizeValue>,
+    #[serde(default)]
     children: Vec<RawDevice>,
 }
 
@@ -44,9 +48,43 @@ impl SizeValue {
             Self::Num(bytes) => format_bytes(*bytes),
         }
     }
+
+    fn to_bytes(&self) -> Option<u64> {
+        match self {
+            Self::Num(bytes) => Some(*bytes),
+            Self::Text(text) => parse_human_bytes(text),
+        }
+    }
 }
 
-fn format_bytes(bytes: u64) -> String {
+fn parse_human_bytes(raw: &str) -> Option<u64> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    if let Ok(n) = s.parse::<u64>() {
+        return Some(n);
+    }
+    let idx = s.find(|c: char| !c.is_ascii_digit() && c != '.')?;
+    let (num_part, unit_part) = s.split_at(idx);
+    let val: f64 = num_part.trim().parse().ok()?;
+    let unit = unit_part.trim().to_ascii_uppercase();
+    let mult: f64 = match unit.as_str() {
+        "B" => 1.0,
+        "K" | "KB" | "KIB" => 1024.0,
+        "M" | "MB" | "MIB" => 1024.0 * 1024.0,
+        "G" | "GB" | "GIB" => 1024.0 * 1024.0 * 1024.0,
+        "T" | "TB" | "TIB" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        "P" | "PB" | "PIB" => 1024.0 * 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    if !val.is_finite() || val < 0.0 {
+        return None;
+    }
+    Some((val * mult).round() as u64)
+}
+
+pub(crate) fn format_bytes(bytes: u64) -> String {
     const KIB: f64 = 1024.0;
     const MIB: f64 = 1024.0 * KIB;
     const GIB: f64 = 1024.0 * MIB;
@@ -108,6 +146,12 @@ pub struct BlockDevice {
     /// UUID del sistema de archivos o partición, si aplica.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uuid: Option<String>,
+    /// Bus/transporte del dispositivo (`sata`, `nvme`, `usb`, `sas`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transport: Option<String>,
+    /// Límite máximo de descarte (`DISC-MAX`) en bytes (`0` indica sin TRIM).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disc_max_bytes: Option<u64>,
     /// Dispositivos hijos (particiones, volúmenes).
     pub children: Vec<BlockDevice>,
 }
@@ -153,6 +197,11 @@ fn convert(raw: RawDevice) -> BlockDevice {
             .uuid
             .map(|u| u.trim().to_string())
             .filter(|u| !u.is_empty()),
+        transport: raw
+            .tran
+            .map(|t| t.trim().to_ascii_lowercase())
+            .filter(|t| !t.is_empty()),
+        disc_max_bytes: raw.disc_max.and_then(|d| d.to_bytes()),
         children: raw.children.into_iter().map(convert).collect(),
     }
 }
