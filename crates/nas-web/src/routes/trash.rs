@@ -243,13 +243,51 @@ pub async fn files_delete(
     }
 }
 
+async fn trash_root_for_async(
+    state: &AppState,
+    root: Option<&str>,
+) -> Result<crate::files::FileRoot, Box<Response>> {
+    let requested = root.unwrap_or("").trim();
+    if requested.eq_ignore_ascii_case("nas") || requested.eq_ignore_ascii_case("principal") {
+        if !state.role.has_shares() {
+            return Err(Box::new(forbidden(
+                "el rol BACKUP no expone carpetas compartidas; selecciona Backups o una unidad",
+            )));
+        }
+        return file_root_for_async(state, Some("nas")).await;
+    }
+    if requested.is_empty()
+        || requested.eq_ignore_ascii_case("backups")
+        || requested.eq_ignore_ascii_case("permanent")
+        || requested.eq_ignore_ascii_case("backups_permanentes")
+    {
+        if !requested.is_empty() && !state.role.has_backups() {
+            return Err(Box::new(forbidden(
+                "el rol ARCHIVOS no expone respaldos históricos ni permanentes",
+            )));
+        }
+        let data_root = state.paths.data_root.clone();
+        return match state
+            .run_system_blocking(move || crate::files::FileRoot::new(data_root))
+            .await
+        {
+            Ok(Ok(fr)) => Ok(fr),
+            Ok(Err(err)) => Err(Box::new(server_error(&err.to_string()))),
+            Err(_) => Err(Box::new(server_error(
+                "resolución de papelera interrumpida",
+            ))),
+        };
+    }
+    file_root_for_async(state, Some(requested)).await
+}
+
 /// Lista la papelera interna.
 pub async fn files_trash(
     State(state): State<AppState>,
     _user: AuthenticatedUser,
     Query(query): Query<ExtQuery>,
 ) -> Response {
-    let root = match file_root_for_async(&state, query.root.as_deref()).await {
+    let root = match trash_root_for_async(&state, query.root.as_deref()).await {
         Ok(root) => root,
         Err(response) => return *response,
     };
@@ -277,7 +315,7 @@ pub async fn trash_restore(
 ) -> Response {
     let actor = user.username().to_string();
     let audit_id = body.id.clone();
-    let root = match file_root_for_async(&state, body.root.as_deref()).await {
+    let root = match trash_root_for_async(&state, body.root.as_deref()).await {
         Ok(root) => root,
         Err(response) => return *response,
     };
@@ -340,7 +378,7 @@ pub async fn trash_delete(
 ) -> Response {
     let actor = admin.username().to_string();
     let audit_id = body.id.clone();
-    let root = match file_root_for_async(&state, body.root.as_deref()).await {
+    let root = match trash_root_for_async(&state, body.root.as_deref()).await {
         Ok(root) => root,
         Err(response) => return *response,
     };
@@ -407,7 +445,7 @@ pub async fn trash_empty(
         serde_json::from_slice(&body).ok()
     };
     let root_param = trash_body.as_ref().and_then(|b| b.root.as_deref());
-    let root = match file_root_for_async(&state, root_param).await {
+    let root = match trash_root_for_async(&state, root_param).await {
         Ok(root) => root,
         Err(response) => return *response,
     };
@@ -485,7 +523,7 @@ pub async fn trash_restore_all(
         serde_json::from_slice(&body).ok()
     };
     let root_param = trash_body.as_ref().and_then(|b| b.root.as_deref());
-    let root = match file_root_for_async(&state, root_param).await {
+    let root = match trash_root_for_async(&state, root_param).await {
         Ok(root) => root,
         Err(response) => return *response,
     };
@@ -885,14 +923,23 @@ pub async fn files_trash_privileged(
         return bad_request("contraseña del sistema inválida");
     }
 
-    let normalized_root = match body.root.as_deref().map(str::trim) {
-        Some(r) if r.eq_ignore_ascii_case("backups") => Some("nas".to_string()),
-        Some(r) if !r.is_empty() => Some(r.to_string()),
-        _ => None,
-    };
-    if let Err(response) = file_root_for_async(&state, normalized_root.as_deref()).await {
+    if let Err(response) = trash_root_for_async(&state, body.root.as_deref()).await {
         return *response;
     }
+    let normalized_root = match body.root.as_deref().map(str::trim) {
+        Some(r)
+            if r.is_empty()
+                || r.eq_ignore_ascii_case("nas")
+                || r.eq_ignore_ascii_case("principal")
+                || r.eq_ignore_ascii_case("backups")
+                || r.eq_ignore_ascii_case("permanent")
+                || r.eq_ignore_ascii_case("backups_permanentes") =>
+        {
+            None
+        }
+        Some(r) => Some(r.to_string()),
+        None => None,
+    };
 
     let payload_json = serde_json::json!({
         "root": normalized_root,
