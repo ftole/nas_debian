@@ -411,7 +411,7 @@ pub fn deploy_apply(
     }
 
     if failure.is_none() && params.disk != "LOCAL" {
-        if params.filesystem == nas_engine::deploy::FileSystem::Ext4 && !params.rotational {
+        if !params.rotational {
             let _ = nas_engine::deploy::storage::enable_fstrim(&runner);
         }
         if params.filesystem == nas_engine::deploy::FileSystem::Btrfs {
