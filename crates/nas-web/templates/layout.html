@@ -440,6 +440,18 @@
           </div>
         </div>
 
+        <!-- Unidades de almacenamiento adicionales -->
+        <div id="dashboard-extra-units-section" style="display:none; margin-top:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); display:inline-flex; align-items:center; gap:6px;">
+              <svg class="icon icon-sm"><use href="#icon-hard-drive"></use></svg>
+              Unidades de almacenamiento adicionales
+            </span>
+            <span class="badge badge-gray" id="dashboard-extra-units-count">0 unidades</span>
+          </div>
+          <div id="dashboard-extra-units-grid" class="kpi-grid"></div>
+        </div>
+
         <!-- Banner Informativo -->
         <div class="alert-box alert-box-success" style="margin-top:20px;">
           <svg class="icon icon-lg"><use href="#icon-check-circle"></use></svg>
@@ -1396,7 +1408,7 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
           <div class="panel-card-head" style="display:flex; justify-content:space-between; align-items:center; padding:14px 16px; border-bottom:1px solid var(--border-color);">
             <div>
               <h3 style="margin:0; font-size:15px;"><svg class="icon icon-sm" style="color:var(--accent-warning);"><use href="#icon-shield"></use></svg> Golden Snapshots Inmutables</h3>
-              <p style="margin:2px 0 0 0; font-size:12px; color:var(--text-muted);">Respaldos consolidados a costo 0 mediante Hardlinks, aislados de la rotación automática diaria.</p>
+              <p style="margin:2px 0 0 0; font-size:12px; color:var(--text-muted);">Respaldos consolidados a costo 0 mediante Hardlinks, aislados de la rotación automática diaria. Haz clic en una tarea para ver cada snapshot.</p>
             </div>
             <button class="btn btn-primary btn-sm" onclick="openFreezeModal()">
               <svg class="icon icon-sm"><use href="#icon-shield"></use></svg> Congelar nuevo snapshot
@@ -1407,11 +1419,11 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
               <thead>
                 <tr>
                   <th>Tarea</th>
-                  <th>Identificador / Fecha</th>
-                  <th>Etiqueta</th>
-                  <th>Ruta en disco</th>
-                  <th>Archivos</th>
-                  <th style="width:180px; text-align:right;">Acciones</th>
+                  <th>Último snapshot / Copias</th>
+                  <th>Etiquetas</th>
+                  <th>Unidad / Destino</th>
+                  <th>Archivos / Peso</th>
+                  <th style="width:190px; text-align:right;">Acciones</th>
                 </tr>
               </thead>
               <tbody id="backups-permanent-table-body">
@@ -2241,6 +2253,72 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" onclick="closeModal('modal-freeze-backup')">Cancelar</button>
         <button type="submit" form="form-freeze-backup" class="btn btn-primary" id="btn-submit-freeze-backup">Congelar como Permanente</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmar Migración de Respaldos Permanentes entre Unidades -->
+  <div class="modal-backdrop modal-static" id="modal-perm-migrate">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-hard-drive"></use></svg> Migrar Respaldos Permanentes</h3>
+        <button class="modal-close" onclick="closeModal('modal-perm-migrate')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0;">
+          La tarea <strong id="perm-mig-task-name"></strong> ya tiene respaldos permanentes (<code>FULL_*</code>) en otra unidad de almacenamiento.
+        </p>
+        <div id="perm-mig-summary" style="background:var(--bg-body); border:1px solid var(--border-color); border-radius:8px; padding:12px; font-size:13px; margin-bottom:12px;"></div>
+        <div id="perm-mig-warning" class="alert-box alert-warn" style="display:none; margin-bottom:12px; padding:10px 12px; border-radius:6px; font-size:13px;"></div>
+        <p style="font-size:12px; color:var(--text-muted); margin-bottom:0;">
+          Si eliges <strong>Migrar en segundo plano</strong>, la transferencia se ejecutará con prioridad baja sin bloquear la interfaz, conservando deduplicación entre copias e inmutabilidad al terminar.
+        </p>
+      </div>
+      <div class="modal-footer" style="flex-wrap:wrap; gap:8px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-perm-migrate')">Cancelar</button>
+        <button type="button" class="btn btn-secondary" id="btn-perm-migrate-skip" onclick="confirmPermanentMigrationDecision(false)">Solo cambiar destino</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-perm-migrate" onclick="confirmPermanentMigrationDecision(true)">Migrar en segundo plano</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Detalle de Golden Snapshots por Tarea -->
+  <div class="modal-backdrop modal-static" id="modal-perm-detail">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <h3><svg class="icon icon-sm" style="color:var(--accent-warning);"><use href="#icon-shield"></use></svg> Golden Snapshots: <span id="perm-detail-task-name"></span></h3>
+        <button class="modal-close" onclick="closeModal('modal-perm-detail')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="perm-detail-summary" style="background:var(--bg-body); border:1px solid var(--border-color); border-radius:8px; padding:12px; font-size:13px; margin-bottom:12px;"></div>
+        <div id="perm-detail-mismatch-banner" class="alert-box alert-box-warning" style="display:none; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+          <span id="perm-detail-mismatch-text" style="font-size:12.5px;"></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-perm-detail-migrate" onclick="triggerPermDetailMigrate()">
+            <svg class="icon icon-sm"><use href="#icon-hard-drive"></use></svg> Migrar a unidad configurada
+          </button>
+        </div>
+        <div class="table-responsive" style="max-height:52vh; overflow-y:auto;">
+          <table class="nas-table">
+            <thead>
+              <tr>
+                <th>Snapshot / Fecha</th>
+                <th>Etiqueta</th>
+                <th>Unidad y ruta en disco</th>
+                <th>Archivos / Tamaño</th>
+                <th style="width:150px; text-align:right;">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="perm-detail-table-body">
+              <tr><td colspan="5" style="text-align:center;">Sin copias disponibles.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer" style="flex-wrap:wrap; gap:8px;">
+        <button type="button" class="btn btn-secondary" id="btn-perm-detail-freeze" onclick="triggerPermDetailFreeze()">
+          <svg class="icon icon-sm" style="color:var(--accent-warning);"><use href="#icon-shield"></use></svg> Congelar nuevo snapshot
+        </button>
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-perm-detail')">Cerrar</button>
       </div>
     </div>
   </div>
