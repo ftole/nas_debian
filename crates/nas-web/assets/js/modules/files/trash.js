@@ -1,7 +1,11 @@
 
 function effectiveTrashRoot() {
-  const r = AppState.files?.root || 'nas';
-  return r === 'backups' ? 'nas' : r;
+  const isBackupOnly = window.NAS_SERVER_ROLE === 'BACKUP';
+  const r = AppState.files?.root || (isBackupOnly ? 'backups' : 'nas');
+  if (r === 'nas' || r === 'principal' || r === 'backups' || r === 'permanent') {
+    return isBackupOnly ? 'backups' : 'nas';
+  }
+  return r;
 }
 
 function openDeleteModal(relPath, name) {
