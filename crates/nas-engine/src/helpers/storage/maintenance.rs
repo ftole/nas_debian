@@ -20,7 +20,7 @@ pub(in crate::helpers::storage) fn register_btrfs_scrub_for_target(
         _ => ("/etc/cron.d/nas-btrfs-scrub".to_string(), "0 2 1 * *"),
     };
     let content = format!(
-        "SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n{minute_hour} root nice -n 19 ionice -c 3 btrfs scrub start -B {target} >/dev/null 2>&1\n"
+        "SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n{minute_hour} root [ \"$(findmnt -no FSTYPE --target {target} 2>/dev/null)\" = \"btrfs\" ] && nice -n 19 ionice -c 3 btrfs scrub start -B {target} >/dev/null 2>&1\n"
     );
     let _ = crate::helpers::samba::atomic_install_bytes(
         Path::new(&cron_path),
@@ -29,11 +29,20 @@ pub(in crate::helpers::storage) fn register_btrfs_scrub_for_target(
     );
 }
 
-pub(in crate::helpers::storage) fn remove_btrfs_scrub_for_unit(unit_id: &str) {
-    if valid_name(unit_id) {
-        let cron_path = format!("/etc/cron.d/nas-btrfs-scrub-unit-{unit_id}");
-        let _ = std::fs::remove_file(cron_path);
+pub(in crate::helpers::storage) fn remove_btrfs_scrub_for_target(unit_id: Option<&str>) {
+    match unit_id {
+        Some(id) if valid_name(id) => {
+            let _ = std::fs::remove_file(format!("/etc/cron.d/nas-btrfs-scrub-unit-{id}"));
+        }
+        None => {
+            let _ = std::fs::remove_file("/etc/cron.d/nas-btrfs-scrub");
+        }
+        _ => {}
     }
+}
+
+pub(in crate::helpers::storage) fn remove_btrfs_scrub_for_unit(unit_id: &str) {
+    remove_btrfs_scrub_for_target(Some(unit_id));
 }
 
 /// Sanea `/etc/fstab` retirando entradas `/dev/...` huérfanas y normalizando `nofail` en `/srv/nas*`.
