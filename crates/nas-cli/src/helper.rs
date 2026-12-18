@@ -165,7 +165,11 @@ pub enum BackupManageAction {
     Install { id: String },
     /// Valida e instala una tarea a partir de su especificación JSON por entrada estándar.
     #[command(alias = "install_spec")]
-    InstallSpec,
+    InstallSpec {
+        /// Omite la congelación inicial síncrona (p. ej. al iniciar una migración permanente).
+        #[arg(long)]
+        skip_initial_freeze: bool,
+    },
     /// Escribe o actualiza el cron de una tarea.
     #[command(alias = "write_cron")]
     WriteCron {
@@ -265,6 +269,26 @@ pub enum BackupManageAction {
         id: String,
         /// Nombre de la carpeta del respaldo (ej. FULL_2026-10-30_190000).
         name: String,
+    },
+    /// Lanza en segundo plano la migración de respaldos permanentes entre unidades.
+    #[command(alias = "migrate_permanent")]
+    MigratePermanent {
+        /// Identificador de la tarea.
+        id: String,
+        /// Unidad origen (`principal` o `<id>`).
+        source_unit: String,
+        /// Unidad destino (`principal` o `<id>`).
+        target_unit: String,
+    },
+    /// Worker ejecutado vía `systemd-run` para migrar respaldos permanentes.
+    #[command(alias = "migrate_permanent_worker")]
+    MigratePermanentWorker {
+        /// Identificador de la tarea.
+        id: String,
+        /// Unidad origen (`principal` o `<id>`).
+        source_unit: String,
+        /// Unidad destino (`principal` o `<id>`).
+        target_unit: String,
     },
 }
 
