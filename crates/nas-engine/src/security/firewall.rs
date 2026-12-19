@@ -10,20 +10,12 @@ use nas_exec::{CommandSpec, Runner};
 use crate::deploy::web::write_artifact;
 use crate::deploy::{deps, Artifact};
 
+use crate::helpers::fs::parse_ufw_conf_enabled;
+
 use super::{service_is_active, spec_with_sudo, HardenOptions};
 
-pub(super) fn is_ufw_enabled_file(path: &Path) -> bool {
-    std::fs::read_to_string(path).is_ok_and(|raw| {
-        raw.lines().any(|line| {
-            line.split_once('=').is_some_and(|(k, v)| {
-                k.trim().eq_ignore_ascii_case("ENABLED") && v.trim().eq_ignore_ascii_case("yes")
-            })
-        })
-    })
-}
-
 fn is_ufw_active(runner: &Runner, sudo: bool) -> bool {
-    if is_ufw_enabled_file(Path::new("/etc/ufw/ufw.conf")) {
+    if parse_ufw_conf_enabled(Path::new("/etc/ufw/ufw.conf")) {
         return true;
     }
     let out = runner.run(&spec_with_sudo(
