@@ -119,25 +119,81 @@ pub struct RollbackBody {
     pub confirm: String,
 }
 
-fn latest_audit_entry(audit_path: &Path, action: &str) -> Option<serde_json::Value> {
-    let text = std::fs::read_to_string(audit_path).ok()?;
-    for line in text.lines().rev() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
+fn latest_audit_entries_pair(
+    audit_path: &Path,
+    action_a: &str,
+    action_b: &str,
+) -> (Option<serde_json::Value>, Option<serde_json::Value>) {
+    use std::io::{Read, Seek, SeekFrom};
+
+    const CHUNK_BYTES: usize = 64 * 1024;
+    let Ok(mut file) = std::fs::File::open(audit_path) else {
+        return (None, None);
+    };
+    let Ok(mut offset) = file.metadata().map(|m| m.len()) else {
+        return (None, None);
+    };
+    let mut found_a: Option<serde_json::Value> = None;
+    let mut found_b: Option<serde_json::Value> = None;
+    let mut carry: Vec<u8> = Vec::new();
+    let mut buf = vec![0u8; CHUNK_BYTES];
+
+    while offset > 0 && (found_a.is_none() || found_b.is_none()) {
+        let read_len = usize::try_from(offset.min(CHUNK_BYTES as u64)).unwrap_or(CHUNK_BYTES);
+        offset = offset.saturating_sub(read_len as u64);
+        if file.seek(SeekFrom::Start(offset)).is_err() {
+            break;
         }
-        if let Ok(entry) = serde_json::from_str::<nas_audit::AuditEntry>(trimmed) {
-            if entry.action == action {
-                return Some(serde_json::json!({
-                    "ts": entry.ts,
-                    "result": entry.result,
-                    "target": entry.target,
-                    "detail": entry.detail,
-                }));
+        if file.read_exact(&mut buf[..read_len]).is_err() {
+            break;
+        }
+
+        let mut window = Vec::with_capacity(read_len + carry.len());
+        window.extend_from_slice(&buf[..read_len]);
+        window.extend_from_slice(&carry);
+        carry.clear();
+
+        let scan_start = if offset > 0 {
+            if let Some(nl_pos) = window.iter().position(|&b| b == b'\n') {
+                carry.extend_from_slice(&window[..nl_pos]);
+                nl_pos + 1
+            } else {
+                carry = window;
+                continue;
+            }
+        } else {
+            0
+        };
+
+        let chunk_str = String::from_utf8_lossy(&window[scan_start..]);
+        for line in chunk_str.lines().rev() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Ok(entry) = serde_json::from_str::<nas_audit::AuditEntry>(trimmed) {
+                if found_a.is_none() && entry.action == action_a {
+                    found_a = Some(serde_json::json!({
+                        "ts": entry.ts,
+                        "result": entry.result,
+                        "target": entry.target,
+                        "detail": entry.detail,
+                    }));
+                } else if found_b.is_none() && entry.action == action_b {
+                    found_b = Some(serde_json::json!({
+                        "ts": entry.ts,
+                        "result": entry.result,
+                        "target": entry.target,
+                        "detail": entry.detail,
+                    }));
+                }
+                if found_a.is_some() && found_b.is_some() {
+                    break;
+                }
             }
         }
     }
-    None
+    (found_a, found_b)
 }
 
 fn resolve_releases_root(repo_dir: &Path) -> PathBuf {
@@ -243,8 +299,8 @@ pub async fn system_updates(
 
             let update_in_progress = is_systemd_unit_active("nas-system-update");
             let rollback_in_progress = is_systemd_unit_active("nas-system-rollback");
-            let last_update = latest_audit_entry(&audit_path, "update-apply");
-            let last_rollback = latest_audit_entry(&audit_path, "update-rollback");
+            let (last_update, last_rollback) =
+                latest_audit_entries_pair(&audit_path, "update-apply", "update-rollback");
 
             serde_json::json!({
                 "version": version_str,
@@ -540,7 +596,9 @@ pub async fn system_update_rollback(
 
 #[cfg(test)]
 mod tests {
-    use super::{system_rollback_command_spec, system_update_command_spec};
+    use super::{
+        latest_audit_entries_pair, system_rollback_command_spec, system_update_command_spec,
+    };
     use nas_exec::SudoMode;
 
     #[test]
@@ -602,5 +660,66 @@ mod tests {
             "la regla sudoers de packaging/install.sh debe autorizar rollback semver acotado: {pattern}"
         );
         assert!(!install_sh.contains("--yes --version *,"));
+    }
+
+    #[test]
+    fn lectura_cola_auditoria_encuentra_eventos_cruzando_bloques() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("nas-upd-audit-{}-{nanos}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let audit_path = dir.join("audit.jsonl");
+
+        let log = nas_audit::AuditLog::new(&audit_path);
+        log.append(nas_audit::AuditEntry::new(
+            "admin",
+            "panel",
+            "update-rollback",
+            "v0.1.10",
+            "SUCCESS",
+            "rollback_ok",
+        ))
+        .expect("append rollback");
+
+        for i in 0..550usize {
+            log.append(nas_audit::AuditEntry::new(
+                "admin",
+                "panel",
+                "login",
+                format!("user_{i}"),
+                "SUCCESS",
+                "relleno_para_forzar_multiples_bloques_de_64kib_en_lectura_inversa",
+            ))
+            .expect("append padding");
+        }
+        log.append(nas_audit::AuditEntry::new(
+            "admin",
+            "panel",
+            "update-apply",
+            "v0.1.14",
+            "SUCCESS",
+            "apply_ok",
+        ))
+        .expect("append apply");
+
+        assert!(
+            std::fs::metadata(&audit_path).expect("meta").len() > 75_000,
+            "el archivo de auditoría debe superar 64 KiB"
+        );
+        let (apply_ev, rollback_ev) =
+            latest_audit_entries_pair(&audit_path, "update-apply", "update-rollback");
+        assert_eq!(
+            apply_ev.as_ref().and_then(|v| v["target"].as_str()),
+            Some("v0.1.14")
+        );
+        assert_eq!(
+            rollback_ev.as_ref().and_then(|v| v["target"].as_str()),
+            Some("v0.1.10")
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
