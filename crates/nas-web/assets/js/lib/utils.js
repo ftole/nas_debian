@@ -225,3 +225,89 @@ function escapeHtml(str) {
   );
 }
 
+function formatBytes(bytes, zeroDecimalsForBytes = true) {
+  const num = Number(bytes || 0);
+  if (!Number.isFinite(num) || num <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  const idx = Math.min(Math.floor(Math.log(num) / Math.log(1024)), units.length - 1);
+  const raw = num / Math.pow(1024, idx);
+  const decimals = idx === 0 && zeroDecimalsForBytes ? 0 : (raw >= 10 ? 1 : 2);
+  return `${parseFloat(raw.toFixed(decimals))} ${units[idx]}`;
+}
+
+function copyTextFallback(text, okMsg, errMsg) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    const ok = document.execCommand('copy');
+    if (ok) {
+      if (okMsg) showToast(okMsg, 'success');
+      return true;
+    }
+    showToast(errMsg || 'No se pudo copiar al portapapeles.', 'error');
+    return false;
+  } catch (e) {
+    showToast(errMsg || 'No se pudo copiar al portapapeles.', 'error');
+    return false;
+  } finally {
+    document.body.removeChild(ta);
+  }
+}
+
+function copyTextToClipboard(text, okMsg = 'Copiado al portapapeles.', errMsg = 'No se pudo copiar al portapapeles.') {
+  const str = String(text ?? '');
+  if (!str) return Promise.resolve(false);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(str)
+      .then(() => {
+        if (okMsg) showToast(okMsg, 'success');
+        return true;
+      })
+      .catch(() => copyTextFallback(str, okMsg, errMsg));
+  }
+  return Promise.resolve(copyTextFallback(str, okMsg, errMsg));
+}
+
+const _lazyScriptPromises = new Map();
+
+function loadScriptLazy(src) {
+  const ver = window.NAS_ASSET_VERSION;
+  const resolvedSrc = (ver && !src.includes('?v='))
+    ? `${src}${src.includes('?') ? '&' : '?'}v=${encodeURIComponent(ver)}`
+    : src;
+  const existing = document.querySelector(`script[src="${resolvedSrc}"], script[src="${src}"]`);
+  if (existing && existing.dataset.loaded === 'true') {
+    return Promise.resolve();
+  }
+  const inFlight = _lazyScriptPromises.get(resolvedSrc);
+  if (inFlight) {
+    return inFlight;
+  }
+  if (existing) {
+    existing.remove();
+  }
+  const promise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = resolvedSrc;
+    s.async = true;
+    s.onload = () => {
+      s.dataset.loaded = 'true';
+      _lazyScriptPromises.delete(resolvedSrc);
+      resolve();
+    };
+    s.onerror = () => {
+      _lazyScriptPromises.delete(resolvedSrc);
+      s.remove();
+      reject(new Error(`Error al cargar librería local: ${src}`));
+    };
+    document.head.appendChild(s);
+  });
+  _lazyScriptPromises.set(resolvedSrc, promise);
+  return promise;
+}
+
