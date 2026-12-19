@@ -86,6 +86,10 @@ impl Db {
             .map_err(db_error)?;
         conn.pragma_update(None, "wal_autocheckpoint", 200)
             .map_err(db_error)?;
+        conn.pragma_update(None, "cache_size", -2000)
+            .map_err(db_error)?;
+        conn.pragma_update(None, "temp_store", "FILE")
+            .map_err(db_error)?;
 
         let has_window_start: bool = conn
             .query_row(
