@@ -233,11 +233,7 @@ impl FileMetaRecord {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-struct PartialSig {
-    head: Vec<u8>,
-    tail: Vec<u8>,
-}
+type PartialSig = [u8; 32];
 
 fn task_is_cifs(runner_dir: &Path, task_id: &str) -> bool {
     let runner_path = runner_dir.join(format!("backup_{task_id}.sh"));
@@ -637,34 +633,40 @@ fn files_share_physical_extents(runner: &Runner, canon: &Path, dup: &Path) -> bo
 
 fn read_partial_sig(path: &Path, size: u64) -> std::io::Result<PartialSig> {
     let mut file = File::open(path)?;
+    let mut buf = [0u8; PARTIAL_SAMPLE_BYTES];
     let head_len = (size as usize).min(PARTIAL_SAMPLE_BYTES);
-    let mut head = vec![0u8; head_len];
-    file.read_exact(&mut head)?;
+    file.read_exact(&mut buf[..head_len])?;
 
-    let tail = if size > PARTIAL_SAMPLE_BYTES as u64 {
+    let mut hasher = Sha256::new();
+    hasher.update(size.to_le_bytes());
+    hasher.update((head_len as u64).to_le_bytes());
+    hasher.update(&buf[..head_len]);
+
+    if size > PARTIAL_SAMPLE_BYTES as u64 {
         let tail_len = ((size - PARTIAL_SAMPLE_BYTES as u64) as usize).min(PARTIAL_SAMPLE_BYTES);
-        let mut buf = vec![0u8; tail_len];
         file.seek(SeekFrom::Start(size - tail_len as u64))?;
-        file.read_exact(&mut buf)?;
-        buf
-    } else {
-        Vec::new()
-    };
+        file.read_exact(&mut buf[..tail_len])?;
+        hasher.update((tail_len as u64).to_le_bytes());
+        hasher.update(&buf[..tail_len]);
+    }
 
-    Ok(PartialSig { head, tail })
+    Ok(hasher.finalize().into())
 }
 
-fn sha256_file<F>(path: &Path, throttle: &mut DedupThrottle<F>) -> std::io::Result<([u8; 32], bool)>
+fn sha256_file_with_buf<F>(
+    path: &Path,
+    buf: &mut [u8],
+    throttle: &mut DedupThrottle<F>,
+) -> std::io::Result<([u8; 32], bool)>
 where
     F: FnMut() -> (MemoryPressure, bool),
 {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
-    let mut buf = vec![0u8; 64 * 1024];
     let mut chunks = 0usize;
     let mut saw_critical = false;
     loop {
-        let n = file.read(&mut buf)?;
+        let n = file.read(buf)?;
         if n == 0 {
             break;
         }
@@ -678,6 +680,15 @@ where
         }
     }
     Ok((hasher.finalize().into(), saw_critical))
+}
+
+#[cfg(test)]
+fn sha256_file<F>(path: &Path, throttle: &mut DedupThrottle<F>) -> std::io::Result<([u8; 32], bool)>
+where
+    F: FnMut() -> (MemoryPressure, bool),
+{
+    let mut buf = vec![0u8; 64 * 1024];
+    sha256_file_with_buf(path, &mut buf, throttle)
 }
 
 fn temp_link_path(target_file: &Path, seq: u64) -> Option<PathBuf> {
@@ -760,12 +771,12 @@ fn deduplicate_task(
         live_pressure_probe,
     );
     let budget = ResourceBudget::detect();
+    let cgroup_mem_max_mb = budget.dedup_migration_systemd_limits().1;
     let max_records_in_ram = usize::try_from(
-        budget
-            .resources
-            .available_mem_mb
-            .saturating_mul(1024)
-            .clamp(50_000, 1_500_000),
+        cgroup_mem_max_mb
+            .min(budget.resources.available_mem_mb)
+            .saturating_mul(750)
+            .clamp(50_000, 1_000_000),
     )
     .unwrap_or(100_000);
     let is_rotational = crate::storage::detect_path_rotational(runner, &pair.hist_root)
@@ -873,9 +884,10 @@ fn compute_sha256_parallel(
                     live_pressure_probe,
                 );
                 let mut local_critical = false;
+                let mut buf = vec![0u8; 64 * 1024];
                 let mut results = Vec::with_capacity(chunk.len());
                 for (k, p) in chunk {
-                    match sha256_file(p, &mut local_throttle) {
+                    match sha256_file_with_buf(p, &mut buf, &mut local_throttle) {
                         Ok((digest, crit)) => {
                             if crit {
                                 local_critical = true;
@@ -1053,6 +1065,7 @@ where
         .max(1024);
     let mut reclaimed_inodes: HashSet<(u64, u64)> = HashSet::new();
     let mut seq = 0u64;
+    let mut seq_sha_buf = vec![0u8; 64 * 1024];
     let mut collect_budget = CollectBudget {
         is_first_walk: true,
         divisor: 1,
@@ -1145,12 +1158,12 @@ where
                 let rec = &all_files[idx];
                 let key = (rec.dev, rec.ino);
                 let sig = if let Some(cached) = partial_cache.get(&key) {
-                    cached.clone()
+                    *cached
                 } else {
                     let path = rec.full_path(&containers);
                     let computed = read_partial_sig(&path, size).ok();
                     if partial_cache.len() < max_cache_entries {
-                        partial_cache.insert(key, computed.clone());
+                        partial_cache.insert(key, computed);
                     }
                     computed
                 };
@@ -1206,10 +1219,11 @@ where
                         *cached
                     } else {
                         let path = rec.full_path(&containers);
-                        let (computed, saw_critical) = match sha256_file(&path, throttle) {
-                            Ok((digest, saw_critical)) => (Some(digest), saw_critical),
-                            Err(_) => (None, false),
-                        };
+                        let (computed, saw_critical) =
+                            match sha256_file_with_buf(&path, &mut seq_sha_buf, throttle) {
+                                Ok((digest, saw_critical)) => (Some(digest), saw_critical),
+                                Err(_) => (None, false),
+                            };
                         if saw_critical {
                             partial_cache.clear();
                             sha_cache.clear();
@@ -1271,7 +1285,9 @@ where
                             } else {
                                 summary.hardlinks_created += 1;
                             }
-                            if reclaimed_inodes.insert((dup.dev, dup.ino)) {
+                            if reclaimed_inodes.len() >= max_records_in_ram
+                                || reclaimed_inodes.insert((dup.dev, dup.ino))
+                            {
                                 summary.bytes_reclaimed =
                                     summary.bytes_reclaimed.saturating_add(dup.size);
                             }
@@ -1281,14 +1297,18 @@ where
                             {
                                 Ok(LinkOutcome::Hardlinked) => {
                                     summary.hardlinks_created += 1;
-                                    if reclaimed_inodes.insert((dup.dev, dup.ino)) {
+                                    if reclaimed_inodes.len() >= max_records_in_ram
+                                        || reclaimed_inodes.insert((dup.dev, dup.ino))
+                                    {
                                         summary.bytes_reclaimed =
                                             summary.bytes_reclaimed.saturating_add(dup.size);
                                     }
                                 }
                                 Ok(LinkOutcome::Reflinked) => {
                                     summary.reflinks_created += 1;
-                                    if reclaimed_inodes.insert((dup.dev, dup.ino)) {
+                                    if reclaimed_inodes.len() >= max_records_in_ram
+                                        || reclaimed_inodes.insert((dup.dev, dup.ino))
+                                    {
                                         summary.bytes_reclaimed =
                                             summary.bytes_reclaimed.saturating_add(dup.size);
                                     }
