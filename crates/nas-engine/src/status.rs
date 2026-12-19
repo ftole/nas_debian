@@ -52,6 +52,33 @@ pub fn collect(runner: &Runner) -> SystemMetrics {
     }
 }
 
+fn extract_zoneinfo_name(target: &std::path::Path) -> Option<String> {
+    let raw = target.to_string_lossy();
+    let (_, rest) = raw.split_once("zoneinfo/")?;
+    let trimmed = rest.trim_matches('/').trim();
+    let normalized = trimmed
+        .strip_prefix("posix/")
+        .or_else(|| trimmed.strip_prefix("right/"))
+        .unwrap_or(trimmed);
+    if normalized.is_empty()
+        || normalized.contains("..")
+        || normalized.chars().any(char::is_whitespace)
+    {
+        return None;
+    }
+    Some(normalized.to_string())
+}
+
+/// Resuelve la zona horaria IANA del sistema priorizando el enlace `/etc/localtime`.
+pub fn resolve_iana_timezone() -> Option<String> {
+    if let Ok(target) = std::fs::read_link("/etc/localtime") {
+        if let Some(iana) = extract_zoneinfo_name(&target) {
+            return Some(iana);
+        }
+    }
+    read_trimmed("/etc/timezone")
+}
+
 fn read_trimmed(path: &str) -> Option<String> {
     std::fs::read_to_string(path)
         .ok()
@@ -114,7 +141,13 @@ fn collect_linux(runner: &Runner) -> SystemMetrics {
             round2(((load / cores as f64) * 100.0).min(100.0))
         });
 
-    let timezone = read_trimmed("/etc/timezone").unwrap_or_else(|| "UTC".to_string());
+    let timezone = resolve_iana_timezone().unwrap_or_else(|| {
+        if offset == 0 {
+            "UTC".to_string()
+        } else {
+            now.format("%:z").to_string()
+        }
+    });
 
     SystemMetrics {
         hostname,
@@ -204,8 +237,22 @@ pub fn path_exists(path: impl AsRef<Path>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{collect, format_uptime};
+    use super::{collect, extract_zoneinfo_name, format_uptime};
     use nas_exec::Runner;
+    use std::path::Path;
+
+    #[test]
+    fn extrae_zona_iana_desde_enlace_localtime() {
+        assert_eq!(
+            extract_zoneinfo_name(Path::new("/usr/share/zoneinfo/America/Mexico_City")).as_deref(),
+            Some("America/Mexico_City")
+        );
+        assert_eq!(
+            extract_zoneinfo_name(Path::new("../usr/share/zoneinfo/posix/Etc/GMT+6")).as_deref(),
+            Some("Etc/GMT+6")
+        );
+        assert_eq!(extract_zoneinfo_name(Path::new("/etc/other")), None);
+    }
 
     #[test]
     fn formatea_uptime_con_dias() {
