@@ -1,6 +1,6 @@
 # Arquitectura del Sistema
 
-> **Para quién es:** desarrolladores y administradores que quieren entender cómo encajan las piezas del sistema sobre **Debian 13 Trixie (`x86_64`)** (`v0.1.14`).
+> **Para quién es:** desarrolladores y administradores que quieren entender cómo encajan las piezas del sistema sobre **Debian 13 Trixie (`x86_64`)** (`v0.1.15`).
 > **Relacionados:** [Manual de operación](./manual.md) • [Discos y pools](./almacenamiento.md) • [Seguridad](./seguridad.md) • [Stack y siglas](./tecnologias.md)
 
 ---
@@ -11,7 +11,7 @@ Cada decisión técnica responde a una condición real del entorno donde corre e
 
 1. **Funciona 100% sin internet:** todo el panel web (CSS, JS, 52 iconos SVG y visores de Excel/Word/RAR/ZIP) va compilado dentro del binario `nas-web`. En una red corporativa cerrada no falla ni llama a servidores externos.
 2. **El panel web nunca corre como `root`:** `nas-web` trabaja bajo una cuenta restringida (`nas-web`) y jamás abre un intérprete de comandos (`sh -c`). Cualquier cambio real del sistema cruza un canal tipado hacia `/usr/local/bin/nas helper <subcomando>`.
-3. **Consumo mínimo en reposo:** sin PHP, Python en servidor ni MySQL/Redis. Todo vive en binarios nativos Rust y un único archivo **SQLite** en modo **WAL**.
+3. **Consumo mínimo en reposo:** sin PHP, Python en servidor ni MySQL/Redis. Todo vive en binarios nativos Rust (`nas-web` con bundle `/js/bundle.js` en copia única `.rodata` y `MALLOC_ARENA_MAX=2`) y un único archivo **SQLite** en modo **WAL**.
 4. **Cuidar discos económicos desde un Debian vacío:** asumimos un Debian 13 limpio solo con `curl` y `wget`. Las herramientas base se instalan automáticamente, el disco del sistema operativo nunca se toca por error (`is_os_disk()`), los snapshots nunca se recorren con `chmod -R`/`chattr -R`, y el consumo de CPU/RAM/E/S se regula con `ResourceBudget` y **cgroups**.
 
 ![Arquitectura General del Sistema](./assets/arquitectura_general.svg)
@@ -47,9 +47,9 @@ El workspace Rust separa con claridad quién habla con el usuario (**interfaces*
 
 1. **Sesión y CSRF:** la ruta valida la cookie `HttpOnly`, el token `HMAC-SHA256` y el nivel de acceso (`AuthenticatedUser`, `AdminUser` o `SuperAdminUser`).
 2. **Aislamiento de reactor:** `nas-web` nunca bloquea los hilos asíncronos de Tokio; las operaciones de sistema pasan por `run_system_blocking` / `run_heavy_blocking` acotadas por semáforos de `ResourceBudget`.
-3. **Ejecución acotada:** `nas-exec` invoca `sudo -n /usr/local/bin/nas helper <subcomando>` con entorno limpio (`env_clear()`), timeouts explícitos y secretos enviados únicamente por `stdin`. Hoy existen **10 subcomandos**:
+3. **Ejecución acotada:** `nas-exec` invoca `sudo -n /usr/local/bin/nas helper <subcomando>` con entorno limpio (`env_clear()`), timeouts explícitos y secretos enviados únicamente por `stdin`. Hoy existen **13 subcomandos**:
    * Gestión clásica (7): `samba-apply`, `share-dir`, `share-acl`, `accounts`, `backup-manage`, `storage-apply`, `terminal`.
-   * Operaciones dedicadas (3): `files-delete` (borrado/papelera privilegiada), `purge-recycle` (limpieza de `.recycle` SMB) y `backup-dedup-migration`.
+   * Operaciones y sistema (6): `files-delete`, `purge-recycle`, `backup-dedup-migration`, `network-manage`, `security-audit`, `package-manage`.
    * *(Los ejecutables en `/usr/local/sbin/nas-*` se conservan como wrappers ligeros hacia `nas helper` por compatibilidad).*
 
 ### 3.2 Mapa de persistencia
@@ -58,7 +58,7 @@ Separar sistema operativo, configuración, estado y datos permite reinstalar Deb
 
 | Ruta | Qué guarda | Por qué está separado |
 | :--- | :--- | :--- |
-| **`/var/lib/nas/`** | `nas.sqlite` (usuarios web, sesiones, auditoría, límites de intentos), caché de tamaños de respaldo y marcadores de migración | Estado ligero fácil de respaldar sin afectar datos de oficina. |
+| **`/var/lib/nas/` y `/var/lib/nas-root/`** | `nas.sqlite` (usuarios web, sesiones, auditoría, límites de intentos), `audit/audit.jsonl` (lectura streaming `O(1)`), caché de tamaños de respaldo, y estado privilegiado exclusivo de `root` en `/var/lib/nas-root/` | Estado ligero fácil de respaldar sin afectar datos de oficina y aislando archivos de control `root`. |
 | **`/etc/nas/` y `/etc/samba/`** | Rol (`/etc/nas/role`), superadmin, clave pública `release.pub`, `smb.conf` y credenciales `0600` (`/etc/backup-credentials/`) | Configuración declarativa separada del almacenamiento masivo. |
 | **`/opt/nas_debian/`** | Slots **A/B** (`releases/<ver>/` y enlace atómico `current`) | Permite actualizar o revertir versión en segundos con *rollback* automático. |
 | **`/srv/nas/`** | Carpetas departamentales, unidades adicionales (`unidades/<id>`) y copias de seguridad (`BACKUPS_*`) | Vive en disco o pool dedicado, aislado de `/` y montado con `nofail`. |
@@ -88,7 +88,7 @@ No implementamos RAID por software `mdadm` ni *hot-spare* automático en segundo
 
 `nas-core` lee RAM libre, núcleos visibles en **cgroups**, carga del sistema e indicadores **PSI** para:
 * Dimensionar hilos bloqueantes en `nas-web` y responder `503` si la cola de logins o subidas se satura (evitando tumbar el servidor por falta de RAM).
-* Calcular `vm.dirty_background_bytes` (`8–128 MiB`) y `vm.dirty_bytes` (`32–512 MiB`) proporcionales a la RAM, acotar trabajos en segundo plano (`systemd-run` con `Nice=19`, `IOSchedulingClass=idle`, `MemoryHigh`/`MemoryMax`) y frenar el *hashing* si el disco muestra congestión.
+* Calcular `vm.dirty_background_bytes` (`8–128 MiB`) y `vm.dirty_bytes` (`32–512 MiB`) proporcionales a la RAM, acotar trabajos en segundo plano (`systemd-run` con `Nice=19`, `IOSchedulingClass=idle`, `MemoryHigh`/`MemoryMax`) y frenar el *hashing* si el disco muestra congestión (incluyendo firmas parciales `PartialSig` de 32 B acotadas al cgroup en `backup_dedup`).
 
 ---
 
