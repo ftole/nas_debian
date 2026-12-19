@@ -21,7 +21,7 @@ pub use util::{
     compute_real_dir_sizes, dir_size_recursive, dir_size_recursive_bounded, sanitize_filename,
     set_file_permissions,
 };
-use util::{entry_metadata, set_dir_permissions};
+use util::{entry_metadata, posix_tuple, set_dir_permissions};
 pub use zip::{clean_stale_staging_files_in, free_and_total_bytes_at, ZIP_MAX_BYTES};
 
 /// Entrada de un directorio.
@@ -37,6 +37,9 @@ pub struct Entry {
     pub size: u64,
     /// Fecha de modificación (segundos UNIX).
     pub modified: i64,
+    /// Permisos (`mode`, `uid`, `gid`) ya extraídos del `stat()` inicial.
+    #[serde(skip_serializing)]
+    pub posix: Option<(u32, u32, u32)>,
 }
 
 /// Raíz confinada del explorador.
@@ -315,6 +318,7 @@ impl FileRoot {
                 is_dir: metadata.0,
                 size: metadata.1,
                 modified: metadata.2,
+                posix: metadata.3,
             });
         }
 
@@ -410,6 +414,7 @@ impl FileRoot {
                         is_dir,
                         size,
                         modified,
+                        posix: posix_tuple(&meta),
                     });
                 }
 
