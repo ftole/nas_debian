@@ -13,25 +13,12 @@ async function refreshDashboardMetrics() {
 
     if (d.system) {
       if (d.system.server_timestamp) {
-        _serverClock.timeDiffMs = (d.system.server_timestamp * 1000) - Date.now();
-        if (d.system.timezone && d.system.timezone !== _serverClock.tzIana) {
-          _serverClock.tzIana = d.system.timezone;
-          try {
-            _serverClock.formatter = new Intl.DateTimeFormat('en-GB', {
-              timeZone: _serverClock.tzIana,
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-              hour12: false
-            });
-          } catch (e) {
-            _serverClock.formatter = null;
-          }
-        }
-        if (typeof d.system.timezone_offset === 'number') {
-          _serverClock.tzOffsetSec = d.system.timezone_offset;
-        }
-        updateServerClockDisplay(d.system.timezone_abbr);
+        initServerClock({
+          timestamp: d.system.server_timestamp,
+          timezone: d.system.timezone,
+          tz: d.system.timezone_abbr,
+          offset: d.system.timezone_offset,
+        });
       }
       const ramVal = document.getElementById('kpi-ram-val');
       const ramBar = document.getElementById('kpi-ram-bar');
