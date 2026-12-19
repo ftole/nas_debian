@@ -101,8 +101,8 @@ install_runtime_deps() {
     local mode="${1:-runtime}"
     local pkgs=(
         sudo curl wget ca-certificates tar gzip acl openssl
-        btrfs-progs lvm2 parted e2fsprogs util-linux psmisc procps iputils-ping iproute2
-        smartmontools hdparm logrotate auditd aide aide-common ufw fail2ban unattended-upgrades cron
+        btrfs-progs lvm2 parted e2fsprogs util-linux psmisc procps iputils-ping iproute2 ethtool
+        smartmontools hdparm logrotate auditd aide aide-common lynis ufw fail2ban unattended-upgrades cron
         samba samba-vfs-modules smbclient wsdd2 cifs-utils rsync openssh-client sshpass
         sqlite3 python3 nginx-light
         tmux realmd adcli krb5-user packagekit sssd sssd-tools sssd-ad libnss-sss libpam-sss
