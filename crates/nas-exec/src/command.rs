@@ -204,6 +204,16 @@ impl CommandOutput {
         self.code == 0 && !self.timed_out
     }
 
+    /// Devuelve `stderr` recortado o, si está vacío, `stdout` recortado.
+    pub fn detail(&self) -> &str {
+        let err = self.stderr.trim();
+        if err.is_empty() {
+            self.stdout.trim()
+        } else {
+            err
+        }
+    }
+
     /// Convierte un fallo en error del dominio.
     pub fn ensure_success(self) -> NasResult<Self> {
         if self.timed_out {
