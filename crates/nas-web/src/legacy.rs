@@ -286,7 +286,11 @@ pub fn file_item(root: &FileRoot, relative: &str, entry: &Entry) -> Value {
     let absolute = root.root().join(&entry.path);
     let (permissions, owner, group) = posix_info(&absolute);
     let modified = chrono::DateTime::from_timestamp(entry.modified, 0)
-        .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
+        .map(|dt| {
+            dt.with_timezone(&chrono::Local)
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string()
+        })
         .unwrap_or_default();
     let _ = relative;
     json!({
