@@ -88,6 +88,133 @@ pub enum HelperAction {
     /// Elimina un archivo o carpeta con credenciales privilegiadas (root/sudo) vía stdin.
     #[command(alias = "files_delete")]
     FilesDelete,
+    /// Gestión segura de red con protección anti-rotura y reversión automática.
+    #[command(alias = "network_manage")]
+    NetworkManage {
+        #[command(subcommand)]
+        action: NetworkManageAction,
+    },
+    /// Auditorías integrales de seguridad bajo demanda (`quick`, `lynis`, `aide`).
+    #[command(alias = "security_audit")]
+    SecurityAudit {
+        #[command(subcommand)]
+        action: SecurityAuditAction,
+    },
+    /// Gestión controlada de paquetes Debian y actualizaciones de software (`nas helper package-manage`).
+    #[command(alias = "package_manage")]
+    PackageManage {
+        #[command(subcommand)]
+        action: PackageManageAction,
+    },
+}
+
+/// Subcomandos de gestión segura de red (`nas helper network-manage`).
+#[derive(Debug, Subcommand)]
+pub enum NetworkManageAction {
+    /// Configura servidores DNS IPv4 de forma atómica.
+    #[command(alias = "set_dns")]
+    SetDns {
+        /// Lista de servidores DNS IPv4 separados por coma o espacio.
+        servers: String,
+    },
+    /// Actualiza el Workgroup SMB (bloqueado si el servidor pertenece a AD).
+    #[command(alias = "set_workgroup")]
+    SetWorkgroup {
+        /// Nuevo Workgroup NetBIOS (máx. 15 caracteres).
+        workgroup: String,
+    },
+    /// Reinicia o activa/desactiva un servicio de descubrimiento (`wsdd2` o `nmbd`).
+    #[command(alias = "control_discovery")]
+    ControlDiscovery {
+        /// Servicio permitido (`wsdd2` o `nmbd`).
+        service: String,
+        /// Acción (`restart`, `enable` o `disable`).
+        action: String,
+    },
+    /// Aplica configuración IPv4/MTU de una interfaz con auto-reversión en 90 segundos.
+    #[command(alias = "apply_interface")]
+    ApplyInterface {
+        /// Nombre de la interfaz (`eno1`, `eth0`, etc.).
+        iface: String,
+        /// Modo (`static` o `dhcp`).
+        mode: String,
+        /// Dirección CIDR (ej. `10.10.1.222/24`) si `mode == static`.
+        #[arg(long)]
+        address: Option<String>,
+        /// Puerta de enlace IPv4 opcional si `mode == static`.
+        #[arg(long)]
+        gateway: Option<String>,
+        /// MTU opcional (`576..=9000`).
+        #[arg(long)]
+        mtu: Option<u32>,
+    },
+    /// Confirma la conectividad tras un cambio de interfaz y cancela la auto-reversión.
+    #[command(alias = "confirm_pending")]
+    ConfirmPending,
+    /// Revierte inmediatamente el cambio de red pendiente al respaldo anterior.
+    #[command(alias = "rollback_pending")]
+    RollbackPending,
+    /// Lista estado y reglas actuales del cortafuegos UFW en JSON.
+    #[command(alias = "firewall_list")]
+    FirewallList,
+    /// Habilita un puerto TCP/UDP en UFW con comentario obligatorio explicando su función.
+    #[command(alias = "allow_port")]
+    AllowPort {
+        /// Puerto TCP/UDP (1..=65535).
+        port: u16,
+        /// Protocolo (`tcp` o `udp`).
+        proto: String,
+        /// Comentario descriptivo de su función.
+        comment: String,
+    },
+    /// Elimina una regla no crítica de puerto en UFW.
+    #[command(alias = "remove_port")]
+    RemovePort {
+        /// Puerto TCP/UDP (1..=65535).
+        port: u16,
+        /// Protocolo (`tcp` o `udp`).
+        proto: String,
+    },
+}
+
+/// Subcomandos de auditoría de seguridad (`nas helper security-audit`).
+#[derive(Debug, Subcommand)]
+pub enum SecurityAuditAction {
+    /// Lanza una auditoría (`quick`, `lynis`, `aide` o `aide_init`).
+    Run {
+        /// Modo de auditoría (`quick`, `lynis`, `aide`, `aide_init`).
+        mode: String,
+    },
+    /// Worker ejecutado en segundo plano vía `systemd-run`.
+    Worker {
+        /// Modo del worker (`lynis`, `aide`, `aide_init`).
+        mode: String,
+    },
+    /// Devuelve en JSON el estado actual de auditorías y herramientas.
+    Status,
+}
+
+/// Subcomandos de gestión controlada de paquetes (`nas helper package-manage`).
+#[derive(Debug, Subcommand)]
+pub enum PackageManageAction {
+    /// Lista paquetes instalados y actualizaciones disponibles en caché local.
+    Status,
+    /// Sincroniza índices de repositorios Debian (`apt-get update`).
+    Check,
+    /// Actualiza un único paquete instalado sin tocar otros paquetes ni configuraciones locales.
+    UpgradeOne {
+        /// Nombre del paquete Debian.
+        package: String,
+    },
+    /// Actualiza todos los paquetes con actualización disponible sin `autoremove` ni borrar configuraciones.
+    UpgradeAll,
+    /// Worker ejecutado en segundo plano vía `systemd-run`.
+    Worker {
+        /// Modo del worker (`check`, `upgrade_one`, `upgrade_all`).
+        mode: String,
+        /// Paquete objetivo cuando `mode == "upgrade_one"`.
+        package: Option<String>,
+    },
 }
 
 /// Subcomandos de gestión de cuentas (`nas helper accounts`).
