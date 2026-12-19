@@ -28,12 +28,14 @@ pub const BASE_RUNTIME_PACKAGES: &[&str] = &[
     "psmisc",
     "procps",
     "iputils-ping",
+    "ethtool",
     "smartmontools",
     "hdparm",
     "logrotate",
     "auditd",
     "aide",
     "aide-common",
+    "lynis",
     "ufw",
     "fail2ban",
     "unattended-upgrades",
@@ -170,6 +172,8 @@ mod tests {
             "aide",
             "aide-common",
             "iproute2",
+            "ethtool",
+            "lynis",
         ] {
             assert!(BASE_RUNTIME_PACKAGES.contains(&required));
         }
