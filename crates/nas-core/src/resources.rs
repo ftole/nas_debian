@@ -311,13 +311,18 @@ impl ResourceBudget {
         let cargo_build_jobs = max_jobs_by_cpu.min(max_jobs_by_mem).clamp(1, 16);
 
         let exec_output_limit_bytes = match resources.memory_pressure {
-            MemoryPressure::Critical => 2 * 1024 * 1024,
-            MemoryPressure::Elevated => 4 * 1024 * 1024,
-            MemoryPressure::Normal => 8 * 1024 * 1024,
+            MemoryPressure::Critical => 1024 * 1024,
+            MemoryPressure::Elevated | MemoryPressure::Normal => 2 * 1024 * 1024,
         };
 
-        let dedup_max_entries_in_memory =
-            usize::try_from(avail_mb.saturating_mul(256).clamp(10_000, 500_000)).unwrap_or(50_000);
+        let total_mem_mb = resources.total_mem_mb.max(256);
+        let cgroup_dedup_mem_mb = (total_mem_mb * 40 / 100).clamp(384, 4096);
+        let dedup_max_entries_in_memory = usize::try_from(
+            (cgroup_dedup_mem_mb.saturating_mul(256))
+                .min(avail_mb.saturating_mul(256))
+                .clamp(10_000, 250_000),
+        )
+        .unwrap_or(50_000);
 
         let max_concurrent_background_refreshes = if cpus <= 2
             || resources.memory_pressure != MemoryPressure::Normal
