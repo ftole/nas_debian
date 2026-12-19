@@ -135,7 +135,7 @@ pub enum Data {
     /// Métricas del sistema.
     Dashboard(SystemMetrics),
     /// Inventario de red.
-    Network(NetworkOverview),
+    Network(Box<NetworkOverview>),
     /// Recursos compartidos.
     Shares(Vec<Share>),
     /// Usuarios y grupos.
@@ -248,7 +248,7 @@ impl App {
     pub fn refresh(&mut self, runner: &Runner, paths: &NasPaths) {
         self.data = match self.current() {
             Section::Dashboard => Data::Dashboard(nas_engine::collect_status(runner)),
-            Section::Network => Data::Network(nas_engine::collect_network(runner, paths)),
+            Section::Network => Data::Network(Box::new(nas_engine::collect_network(runner, paths))),
             Section::Shares => match std::fs::read_to_string(&paths.samba_conf) {
                 Ok(text) => Data::Shares(nas_engine::parsers::smb::parse_shares(&text)),
                 Err(error) => Data::Message(format!("no se pudo leer smb.conf: {error}")),
