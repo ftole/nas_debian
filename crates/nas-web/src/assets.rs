@@ -13,14 +13,18 @@ pub const LIB_TOAST_JS: &[u8] = include_bytes!("../assets/js/lib/toast.js");
 /// Módulos por dominio: almacenamiento.
 pub const MODULE_STORAGE_JS: &[u8] = concat!(
     include_str!("../assets/js/modules/storage.js"),
+    "\n",
     include_str!("../assets/js/modules/storage/wizard.js"),
+    "\n",
     include_str!("../assets/js/modules/storage/pools.js"),
 )
 .as_bytes();
 /// Módulos por dominio: usuarios.
 pub const MODULE_USERS_JS: &[u8] = concat!(
     include_str!("../assets/js/modules/users.js"),
+    "\n",
     include_str!("../assets/js/modules/users/crud.js"),
+    "\n",
     include_str!("../assets/js/modules/users/permissions.js"),
 )
 .as_bytes();
@@ -38,6 +42,7 @@ pub const UNRAR_WASM: &[u8] = include_bytes!("../assets/js/vendor/unrar.wasm");
 /// Módulos por dominio: backups.
 pub const MODULE_BACKUPS_JS: &[u8] = concat!(
     include_str!("../assets/js/modules/backups.js"),
+    "\n",
     include_str!("../assets/js/modules/backups/actions.js"),
 )
 .as_bytes();
@@ -51,11 +56,17 @@ pub const MODULE_DOMAIN_JS: &[u8] = include_bytes!("../assets/js/modules/domain.
 /// Módulos por dominio: files.
 pub const MODULE_FILES_JS: &[u8] = concat!(
     include_str!("../assets/js/modules/files.js"),
+    "\n",
     include_str!("../assets/js/modules/files/render.js"),
+    "\n",
     include_str!("../assets/js/modules/files/actions.js"),
+    "\n",
     include_str!("../assets/js/modules/files/trash.js"),
+    "\n",
     include_str!("../assets/js/modules/files/preview.js"),
+    "\n",
     include_str!("../assets/js/modules/files/viewers.js"),
+    "\n",
     include_str!("../assets/js/modules/files/archive.js"),
 )
 .as_bytes();
@@ -64,7 +75,14 @@ pub const MODULE_FILES_JS: &[u8] = concat!(
 pub const MODULE_LOGS_JS: &[u8] = include_bytes!("../assets/js/modules/logs.js");
 
 /// Módulos por dominio: misc.
-pub const MODULE_MISC_JS: &[u8] = include_bytes!("../assets/js/modules/misc.js");
+pub const MODULE_MISC_JS: &[u8] = concat!(
+    include_str!("../assets/js/modules/misc.js"),
+    "\n",
+    include_str!("../assets/js/modules/networking/firewall.js"),
+    "\n",
+    include_str!("../assets/js/modules/networking/tools.js"),
+)
+.as_bytes();
 
 /// Módulos por dominio: notificaciones.
 pub const MODULE_NOTIFICATIONS_JS: &[u8] = include_bytes!("../assets/js/modules/notifications.js");
@@ -78,9 +96,86 @@ pub const MODULE_SHARES_JS: &[u8] = include_bytes!("../assets/js/modules/shares.
 /// Módulos por dominio: system.
 pub const MODULE_SYSTEM_JS: &[u8] = concat!(
     include_str!("../assets/js/modules/system.js"),
+    "\n",
     include_str!("../assets/js/modules/system/apps.js"),
+    "\n",
+    include_str!("../assets/js/modules/system/security_audit.js"),
+    "\n",
+    include_str!("../assets/js/modules/system/packages.js"),
 )
 .as_bytes();
 
 /// Módulos por dominio: terminal.
 pub const MODULE_TERMINAL_JS: &[u8] = include_bytes!("../assets/js/modules/terminal.js");
+
+/// Paquete unificado de JS propio del panel en orden exacto de carga (reduce 18 peticiones a 1).
+pub const CORE_BUNDLE_JS: &[u8] = concat!(
+    include_str!("../assets/js/lib/api.js"),
+    "\n",
+    include_str!("../assets/js/lib/modal.js"),
+    "\n",
+    include_str!("../assets/js/lib/toast.js"),
+    "\n",
+    include_str!("../assets/js/lib/utils.js"),
+    "\n",
+    include_str!("../assets/js/modules/dashboard.js"),
+    "\n",
+    include_str!("../assets/js/modules/files.js"),
+    "\n",
+    include_str!("../assets/js/modules/files/render.js"),
+    "\n",
+    include_str!("../assets/js/modules/files/actions.js"),
+    "\n",
+    include_str!("../assets/js/modules/files/trash.js"),
+    "\n",
+    include_str!("../assets/js/modules/files/preview.js"),
+    "\n",
+    include_str!("../assets/js/modules/files/viewers.js"),
+    "\n",
+    include_str!("../assets/js/modules/files/archive.js"),
+    "\n",
+    include_str!("../assets/js/modules/shares.js"),
+    "\n",
+    include_str!("../assets/js/modules/backups.js"),
+    "\n",
+    include_str!("../assets/js/modules/backups/actions.js"),
+    "\n",
+    include_str!("../assets/js/modules/users.js"),
+    "\n",
+    include_str!("../assets/js/modules/users/crud.js"),
+    "\n",
+    include_str!("../assets/js/modules/users/permissions.js"),
+    "\n",
+    include_str!("../assets/js/modules/storage.js"),
+    "\n",
+    include_str!("../assets/js/modules/storage/wizard.js"),
+    "\n",
+    include_str!("../assets/js/modules/storage/pools.js"),
+    "\n",
+    include_str!("../assets/js/modules/services.js"),
+    "\n",
+    include_str!("../assets/js/modules/logs.js"),
+    "\n",
+    include_str!("../assets/js/modules/terminal.js"),
+    "\n",
+    include_str!("../assets/js/modules/domain.js"),
+    "\n",
+    include_str!("../assets/js/modules/system.js"),
+    "\n",
+    include_str!("../assets/js/modules/system/apps.js"),
+    "\n",
+    include_str!("../assets/js/modules/system/security_audit.js"),
+    "\n",
+    include_str!("../assets/js/modules/system/packages.js"),
+    "\n",
+    include_str!("../assets/js/modules/misc.js"),
+    "\n",
+    include_str!("../assets/js/modules/networking/firewall.js"),
+    "\n",
+    include_str!("../assets/js/modules/networking/tools.js"),
+    "\n",
+    include_str!("../assets/js/modules/notifications.js"),
+    "\n",
+    include_str!("../assets/js/app.js"),
+)
+.as_bytes();
