@@ -11,8 +11,8 @@ use serde::Deserialize;
 
 use crate::extractors::AdminUser;
 use crate::routes::common::{
-    audit_ip, bad_request, error_response, extract_client_ip, is_rate_limited_db,
-    rate_limited_response, run_nas_helper, server_error,
+    audit_ip, bad_request, enforce_rate_limit, error_response, extract_client_ip, fail_audited,
+    run_nas_helper, server_error,
 };
 use crate::AppState;
 
@@ -57,21 +57,18 @@ pub async fn system_packages_check(
 ) -> Response {
     let user = admin.user().username().to_string();
     let ip = extract_client_ip(&headers);
-    if is_rate_limited_db(&state, format!("pkg_check:{ip}:{user}"), 120, 6).await {
-        audit_ip(
-            &state,
-            &headers,
-            &user,
-            "packages_check",
-            "apt",
-            "FAILED",
-            "rate_limit",
-        )
-        .await;
-        return rate_limited_response(
-            120,
-            "Demasiadas comprobaciones de repositorios seguidas. Espera un momento.",
-        );
+    if let Some(resp) = enforce_rate_limit(
+        &state,
+        &headers,
+        format!("pkg_check:{ip}:{user}"),
+        120,
+        6,
+        (&user, "packages_check", "apt"),
+        "Demasiadas comprobaciones de repositorios seguidas. Espera un momento.",
+    )
+    .await
+    {
+        return resp;
     }
 
     match state
@@ -138,17 +135,16 @@ pub async fn system_packages_upgrade(
     let user = admin.user().username().to_string();
     let mode = body.mode.trim().to_ascii_lowercase();
     if mode != "one" && mode != "all" {
-        audit_ip(
+        return fail_audited(
             &state,
             &headers,
             &user,
             "packages_upgrade",
             &mode,
-            "FAILED",
             "modo inválido",
+            bad_request("modo inválido (usa 'one' o 'all')"),
         )
         .await;
-        return bad_request("modo inválido (usa 'one' o 'all')");
     }
 
     let pkg = if mode == "one" {
@@ -156,17 +152,16 @@ pub async fn system_packages_upgrade(
             Ok(p) => Some(p),
             Err(err) => {
                 let msg = err.to_string();
-                audit_ip(
+                return fail_audited(
                     &state,
                     &headers,
                     &user,
                     "packages_upgrade",
                     body.package.trim(),
-                    "FAILED",
                     &msg,
+                    error_response(err),
                 )
                 .await;
-                return error_response(err);
             }
         }
     } else {
@@ -175,21 +170,18 @@ pub async fn system_packages_upgrade(
 
     let target_label = pkg.clone().unwrap_or_else(|| "all".to_string());
     let ip = extract_client_ip(&headers);
-    if is_rate_limited_db(&state, format!("pkg_upg:{ip}:{user}"), 120, 6).await {
-        audit_ip(
-            &state,
-            &headers,
-            &user,
-            "packages_upgrade",
-            &target_label,
-            "FAILED",
-            "rate_limit",
-        )
-        .await;
-        return rate_limited_response(
-            120,
-            "Demasiadas solicitudes de actualización seguidas. Espera un momento.",
-        );
+    if let Some(resp) = enforce_rate_limit(
+        &state,
+        &headers,
+        format!("pkg_upg:{ip}:{user}"),
+        120,
+        6,
+        (&user, "packages_upgrade", &target_label),
+        "Demasiadas solicitudes de actualización seguidas. Espera un momento.",
+    )
+    .await
+    {
+        return resp;
     }
 
     let pkg_arg = pkg.clone();
