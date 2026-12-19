@@ -1,18 +1,29 @@
 //! Gestión segura de paquetes del sistema instalados (`dpkg`/`apt`) y actualizaciones
 //! controladas sin `autoremove` ni sobrescritura de configuraciones locales del NAS.
 
-use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
-use std::time::Duration;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use nas_core::{NasError, NasPaths, NasResult};
 use nas_exec::{CommandSpec, Runner};
 use serde::{Deserialize, Serialize};
 
-use crate::helpers::network::{
-    ensure_privileged_dir, privileged_state_dir, reject_symlink_with_ancestors,
+use crate::helpers::fs::{
+    atomic_install_bytes, ensure_privileged_dir, launch_cgroup_helper_unit, privileged_state_dir,
+    reject_symlink_with_ancestors, systemd_unit_is_running,
 };
-use crate::helpers::samba::atomic_install_bytes;
+
+const PKG_CACHE_TTL: Duration = Duration::from_secs(5);
+static PKG_OVERVIEW_CACHE: OnceLock<Mutex<Option<(PathBuf, Instant, PackagesOverview)>>> =
+    OnceLock::new();
+
+fn invalidate_packages_cache() {
+    if let Ok(mut guard) = PKG_OVERVIEW_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+        *guard = None;
+    }
+}
 
 const PKG_STATE_FILE: &str = "packages-state.json";
 const PKG_UNIT_NAME: &str = "nas-pkg-manage";
@@ -254,18 +265,21 @@ fn save_task_state(state_dir: &Path, st: &PackageTaskState) -> NasResult<()> {
 }
 
 fn unit_is_running(runner: &Runner) -> bool {
-    runner
-        .run(
-            &CommandSpec::new("systemctl")
-                .args(["is-active", &format!("{PKG_UNIT_NAME}.service")])
-                .timeout(Duration::from_secs(5)),
-        )
-        .map(|o| matches!(o.stdout.trim(), "active" | "activating"))
-        .unwrap_or(false)
+    systemd_unit_is_running(runner, PKG_UNIT_NAME)
 }
 
 /// Recolecta paquetes instalados y actualizaciones disponibles en caché local (solo lectura).
 pub fn collect_packages_overview(runner: &Runner, paths: &NasPaths) -> PackagesOverview {
+    if !cfg!(test) {
+        if let Ok(guard) = PKG_OVERVIEW_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+            if let Some((cached_dir, ts, cached)) = guard.as_ref() {
+                if cached_dir == &paths.state_dir && ts.elapsed() < PKG_CACHE_TTL {
+                    return cached.clone();
+                }
+            }
+        }
+    }
+
     let mut state = load_task_state(&paths.state_dir);
     if state.running && Path::new("/run/systemd/system").exists() && !unit_is_running(runner) {
         let age = chrono::Utc::now().timestamp() - state.started_at.unwrap_or(0);
@@ -304,9 +318,7 @@ pub fn collect_packages_overview(runner: &Runner, paths: &NasPaths) -> PackagesO
 
     let upgradable_map = parse_apt_upgradable_output(&apt_out);
     let mut packages = parse_dpkg_query_output(&dpkg_out);
-    let mut seen_names = HashSet::with_capacity(packages.len());
     for item in &mut packages {
-        seen_names.insert(item.name.clone());
         if let Some((candidate, security)) = upgradable_map.get(&item.name) {
             item.upgradable = true;
             item.candidate_version = Some(candidate.clone());
@@ -326,7 +338,7 @@ pub fn collect_packages_overview(runner: &Runner, paths: &NasPaths) -> PackagesO
     let upgradable_count = packages.iter().filter(|p| p.upgradable).count();
     let security_updates_count = packages.iter().filter(|p| p.security_update).count();
 
-    PackagesOverview {
+    let overview = PackagesOverview {
         total_installed,
         upgradable_count,
         security_updates_count,
@@ -338,7 +350,15 @@ pub fn collect_packages_overview(runner: &Runner, paths: &NasPaths) -> PackagesO
         last_summary: state.last_summary,
         last_error: state.last_error,
         packages,
+    };
+
+    if !cfg!(test) {
+        if let Ok(mut guard) = PKG_OVERVIEW_CACHE.get_or_init(|| Mutex::new(None)).lock() {
+            *guard = Some((paths.state_dir.clone(), Instant::now(), overview.clone()));
+        }
     }
+
+    overview
 }
 
 /// Lanza una comprobación (`check`), actualización individual (`upgrade_one`) o global (`upgrade_all`)
@@ -386,40 +406,14 @@ pub fn launch_package_action(
     state.started_at = Some(chrono::Utc::now().timestamp());
     state.last_error = None;
     save_task_state(&paths.state_dir, &state)?;
+    invalidate_packages_cache();
 
     if Path::new("/run/systemd/system").exists() {
-        let unit_service = format!("{PKG_UNIT_NAME}.service");
-        let _ = runner.run(
-            &CommandSpec::new("systemctl")
-                .args(["reset-failed", &unit_service])
-                .timeout(Duration::from_secs(5)),
-        );
-        let mut args = vec![
-            "--unit".to_string(),
-            PKG_UNIT_NAME.to_string(),
-            "--collect".to_string(),
-            "--property=Nice=19".to_string(),
-            "--property=IOSchedulingClass=idle".to_string(),
-            "--property=IOWeight=10".to_string(),
-            "--property=MemoryHigh=256M".to_string(),
-            "--property=MemoryMax=512M".to_string(),
-            "--property=TasksMax=64".to_string(),
-            "--setenv=NAS_ESCAPED=1".to_string(),
-            "/usr/local/bin/nas".to_string(),
-            "helper".to_string(),
-            "package-manage".to_string(),
-            "worker".to_string(),
-            mode.clone(),
-        ];
+        let mut helper_args = vec!["package-manage", "worker", &mode];
         if let Some(pkg) = pkg_arg.as_deref() {
-            args.push(pkg.to_string());
+            helper_args.push(pkg);
         }
-        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let out = runner.run(
-            &CommandSpec::new("/usr/bin/systemd-run")
-                .args(arg_refs)
-                .timeout(Duration::from_secs(20)),
-        )?;
+        let out = launch_cgroup_helper_unit(runner, PKG_UNIT_NAME, &helper_args)?;
         if !out.is_success() {
             state.running = false;
             state.active_mode = None;
@@ -428,11 +422,7 @@ pub fn launch_package_action(
             let _ = save_task_state(&paths.state_dir, &state);
             return Err(NasError::Denied(format!(
                 "no se pudo lanzar actualización de paquetes: {}",
-                if out.stderr.trim().is_empty() {
-                    out.stdout.trim()
-                } else {
-                    out.stderr.trim()
-                }
+                out.detail()
             )));
         }
         return Ok(collect_packages_overview(runner, paths));
@@ -559,6 +549,7 @@ pub fn execute_package_worker(
         }
     }
     let _ = save_task_state(&paths.state_dir, &state);
+    invalidate_packages_cache();
     result.map(|_| collect_packages_overview(runner, paths))
 }
 
