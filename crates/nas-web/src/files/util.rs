@@ -81,9 +81,11 @@ fn is_heavy_subtree(path: &Path) -> bool {
     })
 }
 
-pub(super) fn entry_metadata(entry: &std::fs::DirEntry) -> (bool, u64, i64) {
+pub(super) fn entry_metadata(
+    entry: &std::fs::DirEntry,
+) -> (bool, u64, i64, Option<(u32, u32, u32)>) {
     let Ok(metadata) = entry.metadata() else {
-        return (false, 0, 0);
+        return (false, 0, 0, None);
     };
     let is_dir = metadata.is_dir();
     let modified = metadata
@@ -91,6 +93,7 @@ pub(super) fn entry_metadata(entry: &std::fs::DirEntry) -> (bool, u64, i64) {
         .ok()
         .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |duration| duration.as_secs() as i64);
+    let posix = posix_tuple(&metadata);
     let size = if is_dir {
         let path = entry.path();
         let now = Instant::now();
@@ -119,7 +122,18 @@ pub(super) fn entry_metadata(entry: &std::fs::DirEntry) -> (bool, u64, i64) {
     } else {
         metadata.len()
     };
-    (is_dir, size, modified)
+    (is_dir, size, modified, posix)
+}
+
+#[cfg(unix)]
+pub(super) fn posix_tuple(metadata: &std::fs::Metadata) -> Option<(u32, u32, u32)> {
+    use std::os::unix::fs::MetadataExt;
+    Some((metadata.mode() & 0o7777, metadata.uid(), metadata.gid()))
+}
+
+#[cfg(not(unix))]
+pub(super) fn posix_tuple(_metadata: &std::fs::Metadata) -> Option<(u32, u32, u32)> {
+    None
 }
 
 fn dir_modified_secs(path: &Path) -> i64 {
