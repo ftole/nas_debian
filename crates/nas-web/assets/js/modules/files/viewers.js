@@ -246,10 +246,7 @@ function copyPreviewContent() {
     showToast('No hay contenido para copiar.', 'warning');
     return;
   }
-
-  navigator.clipboard.writeText(AppState.files.currentPreviewText)
-    .then(() => showToast('Contenido copiado al portapapeles.', 'success'))
-    .catch(() => showToast('No se pudo copiar al portapapeles.', 'error'));
+  copyTextToClipboard(AppState.files.currentPreviewText, 'Contenido copiado al portapapeles.');
 }
 
 function downloadPreviewFile() {
