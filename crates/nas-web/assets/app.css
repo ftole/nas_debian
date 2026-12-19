@@ -307,12 +307,6 @@ code, kbd, pre, samp {
   user-select: none;
 }
 
-.masthead-left, .masthead-right {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
 .masthead-brand {
   display: flex;
   align-items: center;
@@ -322,17 +316,6 @@ code, kbd, pre, samp {
   color: var(--text-masthead);
 }
 
-.masthead-logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-primary-light);
-  color: var(--accent-primary);
-}
-
 .status-dot {
   width: 8px;
   height: 8px;
@@ -340,7 +323,6 @@ code, kbd, pre, samp {
   display: inline-block;
 }
 .status-ok { background-color: var(--accent-success); box-shadow: 0 0 8px rgba(16, 185, 129, 0.4); }
-.status-err { background-color: var(--accent-danger); box-shadow: 0 0 8px rgba(239, 68, 68, 0.4); }
 
 .user-pill {
   display: flex;
@@ -683,17 +665,13 @@ code, kbd, pre, samp {
 .badge-err { background: var(--badge-err-bg); color: var(--badge-err-text); border: 1px solid var(--badge-err-border); }
 .badge-blue { background: rgba(59, 130, 246, 0.14); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
 .badge-purple { background: rgba(139, 92, 246, 0.14); color: #c084fc; border: 1px solid rgba(139, 92, 246, 0.3); }
-.badge-cyan { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
 .badge-teal { background: rgba(20, 184, 166, 0.14); color: #2dd4bf; border: 1px solid rgba(20, 184, 166, 0.3); }
 .badge-gray { background: rgba(148, 163, 184, 0.14); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.25); }
-.badge-amber { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
 
 [data-theme="light"] .badge-blue { background: rgba(37, 99, 235, 0.1); color: #1d4ed8; border: 1px solid rgba(37, 99, 235, 0.25); }
 [data-theme="light"] .badge-purple { background: rgba(126, 34, 206, 0.1); color: #7e22ce; border: 1px solid rgba(126, 34, 206, 0.25); }
-[data-theme="light"] .badge-cyan { background: rgba(2, 132, 199, 0.1); color: #0369a1; border: 1px solid rgba(2, 132, 199, 0.25); }
 [data-theme="light"] .badge-teal { background: rgba(15, 118, 110, 0.1); color: #0f766e; border: 1px solid rgba(15, 118, 110, 0.25); }
 [data-theme="light"] .badge-gray { background: rgba(100, 116, 139, 0.1); color: #475569; border: 1px solid rgba(100, 116, 139, 0.25); }
-[data-theme="light"] .badge-amber { background: rgba(217, 119, 6, 0.1); color: #b45309; border: 1px solid rgba(217, 119, 6, 0.25); }
 
 /* ==============================================================================
  * Explorador de Archivos (File Explorer) • Cuadrícula Windows, Previsualizador & Papelera
@@ -1674,21 +1652,10 @@ code, kbd, pre, samp {
   word-break: break-word;
   max-width: 420px;
 }
-/* Mensajes del sistema (ufw/cron/journald): texto más pequeño y atenuado */
-.log-system {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  opacity: 0.9;
-}
 
 /* ==============================================================================
  * Dominio Active Directory
  * ============================================================================== */
-.domain-card {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 20px;
-}
 
 .form-group {
   margin-bottom: 16px;
@@ -2357,7 +2324,7 @@ code, kbd, pre, samp {
   .main-content {
     padding: 18px 16px;
   }
-  .card-grid-2, .card-grid-3, .card-grid-4 {
+  .card-grid-2, .card-grid-3 {
     grid-template-columns: 1fr;
   }
   .search-box {
@@ -2686,4 +2653,43 @@ code, kbd, pre, samp {
     transform: scale(1.1);
     opacity: 0;
   }
+}
+
+.badge-antispam {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  margin-left: 6px;
+  letter-spacing: 0.5px;
+}
+
+[data-theme="light"] .badge-antispam {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+  border: 1px solid rgba(217, 119, 6, 0.3);
+}
+
+.table-logs-ip {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.table-logs-ip code {
+  background: rgba(255, 255, 255, 0.05);
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 10.5px;
+}
+
+[data-theme="light"] .table-logs-ip code {
+  background: rgba(0, 0, 0, 0.05);
 }
