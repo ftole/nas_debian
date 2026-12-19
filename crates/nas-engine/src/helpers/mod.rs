@@ -8,8 +8,14 @@
 pub mod accounts;
 /// Control, instalación, programación y pruebas de tareas de respaldo.
 pub mod backup;
+/// Gestión segura de red con protección anti-rotura y reversión automática.
+pub mod network;
+/// Gestión de paquetes Debian instalados y actualizaciones controladas.
+pub mod packages;
 /// Aplicación atómica y validada de configuraciones de Samba.
 pub mod samba;
+/// Auditorías integrales de seguridad bajo demanda (`quick`, `lynis`, `aide`).
+pub mod security_audit;
 /// Creación de directorios compartidos y aplicación de ACLs POSIX.
 pub mod share;
 /// Operaciones de almacenamiento (formateo, LVM, subvolúmenes y montajes).
