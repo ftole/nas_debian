@@ -22,8 +22,8 @@ pub use parsers::{
     proc_mounts_children_under, BtrfsPoolInfo, BtrfsProfileInfo, DfFull, FstabAudit, FstabIssue,
 };
 pub use pools::{
-    collect_btrfs_device_errors, disks, inspect, is_path_on_os_disk, lsblk_devices_with_uuid,
-    overview, overview_for, Disk, StorageOverview,
+    collect_btrfs_device_errors, disks, disks_from_devices, inspect, is_path_on_os_disk,
+    lsblk_devices_with_uuid, overview, overview_for, Disk, StorageOverview,
 };
 pub use write_cache::{
     inspect_write_cache, inspect_write_cache_direct, parse_hdparm_write_cache,
