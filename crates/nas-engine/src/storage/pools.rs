@@ -256,6 +256,11 @@ pub fn overview(runner: &Runner, path: &str) -> NasResult<StorageOverview> {
 /// Lista los discos físicos, marcando el del sistema operativo y todos los miembros de pools Btrfs.
 pub fn disks(runner: &Runner) -> NasResult<Vec<Disk>> {
     let devices = lsblk_devices_with_uuid(runner)?;
+    Ok(disks_from_devices(runner, &devices))
+}
+
+/// Construye la lista de discos físicos reutilizando un inventario `lsblk` ya obtenido.
+pub fn disks_from_devices(runner: &Runner, devices: &[lsblk::BlockDevice]) -> Vec<Disk> {
     let mut os_list = crate::helpers::storage::os_disks(runner);
     if os_list.is_empty() {
         if let Some(os_disk) = findmnt_value(runner, "/", "SOURCE")
@@ -266,7 +271,7 @@ pub fn disks(runner: &Runner) -> NasResult<Vec<Disk>> {
         }
     }
 
-    Ok(compute_disks_from_lsblk(&devices, &os_list))
+    compute_disks_from_lsblk(devices, &os_list)
 }
 
 pub(super) fn compute_disks_from_lsblk(
