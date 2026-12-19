@@ -31,6 +31,7 @@ pub struct PermanentBackupInfo {
 
 /// Tope estricto de inodos distintos en memoria al calcular estadísticas de un respaldo permanente.
 const DIR_STATS_MAX_INODES: usize = 250_000;
+const PERM_STATS_CACHE_MAX_ENTRIES: usize = 512;
 
 fn permanent_stats_cache_path() -> Option<PathBuf> {
     if cfg!(test) {
@@ -51,14 +52,11 @@ fn load_permanent_stats_from_file(path: &Path) -> HashMap<String, (u64, u64)> {
         .unwrap_or_default()
 }
 
-fn persist_permanent_stats_to_file(path: &Path, map: &HashMap<String, (u64, u64)>) {
+fn persist_permanent_stats_json(path: &Path, json: &str) {
     let Some(parent) = path.parent() else {
         return;
     };
     let _ = std::fs::create_dir_all(parent);
-    let Ok(json) = serde_json::to_string(map) else {
-        return;
-    };
     let tmp = parent.join(format!(
         ".permanent_backup_stats.tmp.{}",
         std::process::id()
@@ -71,9 +69,12 @@ fn persist_permanent_stats_to_file(path: &Path, map: &HashMap<String, (u64, u64)
 fn permanent_stats_cache() -> &'static Mutex<HashMap<String, (u64, u64)>> {
     static CACHE: OnceLock<Mutex<HashMap<String, (u64, u64)>>> = OnceLock::new();
     CACHE.get_or_init(|| {
-        let initial = permanent_stats_cache_path()
+        let mut initial = permanent_stats_cache_path()
             .map(|p| load_permanent_stats_from_file(&p))
             .unwrap_or_default();
+        if initial.len() > PERM_STATS_CACHE_MAX_ENTRIES {
+            initial.retain(|_, _| false);
+        }
         Mutex::new(initial)
     })
 }
@@ -86,14 +87,17 @@ fn cached_dir_stats(path: &Path) -> (u64, u64) {
         }
     }
     let stats = dir_stats(path);
-    let snapshot = if let Ok(mut cache) = permanent_stats_cache().lock() {
+    let json_snapshot = if let Ok(mut cache) = permanent_stats_cache().lock() {
+        if cache.len() >= PERM_STATS_CACHE_MAX_ENTRIES && !cache.contains_key(&key) {
+            cache.clear();
+        }
         cache.insert(key, stats);
-        Some(cache.clone())
+        serde_json::to_string(&*cache).ok()
     } else {
         None
     };
-    if let (Some(cache_path), Some(snap)) = (permanent_stats_cache_path(), snapshot) {
-        persist_permanent_stats_to_file(&cache_path, &snap);
+    if let (Some(cache_path), Some(json)) = (permanent_stats_cache_path(), json_snapshot) {
+        persist_permanent_stats_json(&cache_path, &json);
     }
     stats
 }
@@ -766,7 +770,8 @@ mod tests {
         let cache_file = dir.join("permanent_backup_stats.json");
         let mut map = HashMap::new();
         map.insert(full.to_string_lossy().to_string(), (files, bytes));
-        persist_permanent_stats_to_file(&cache_file, &map);
+        let json = serde_json::to_string(&map).expect("json");
+        persist_permanent_stats_json(&cache_file, &json);
         let reloaded = load_permanent_stats_from_file(&cache_file);
         assert_eq!(
             reloaded.get(&full.to_string_lossy().to_string()),
