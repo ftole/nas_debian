@@ -1,7 +1,7 @@
-# Deuda Técnica Activa (`v0.1.14`)
+# Deuda Técnica Activa (`v0.1.15`)
 
 > **Para quién es:** equipo de desarrollo que planifica las próximas mejoras de mantenibilidad y cobertura.
-> **Estado actual:** tras completar las olas `v0.1.11`–`v0.1.14` y los **6 lotes de remediación de auditoría**, hay **0 brechas críticas, altas, medias ni bajas abiertas** de la auditoría en código, pruebas o CI.
+> **Estado actual:** tras completar las olas `v0.1.11`–`v0.1.15` (incluyendo modularización de monolitos, bundle JS en copia única y optimización de RAM/streaming), hay **0 brechas críticas, altas, medias ni bajas abiertas** en código, pruebas o CI.
 
 ---
 
@@ -9,7 +9,7 @@
 
 | ID | Área | Qué falta y por qué conviene hacerlo |
 | :--- | :--- | :--- |
-| **DT-01** | **Modularización de archivos grandes** | Dividir gradualmente archivos que superan las ~800 líneas para facilitar mantenimiento: `crates/nas-web/templates/layout.html` (`~3,700` líneas), `crates/nas-engine/src/backup_dedup.rs` (`~3,035` líneas), `crates/nas-web/assets/js/app.js` (`~845` líneas), `src/core/{deploy,updater}.sh` y `scripts/qa_live_runner.py`. |
+| **DT-01** | **Modularización de archivos restantes** | Ya se dividieron `backup_dedup`, `notifications`, `network_ops`, `trash`, `privileged_delete`, `helpers/network`, `helpers/security_audit`, `helper/dispatch`, `misc.js` y `system/apps.js`. Quedan pendientes los restantes >800 líneas (`crates/nas-web/templates/layout.html`, `crates/nas-engine/src/backup_dedup/mod.rs`, `helpers/backup/{migrate,install,permanent,restore}.rs`, `src/core/{deploy,updater}.sh`). |
 | **DT-02** | **Pruebas unitarias JS y E2E en navegador** | Hoy la puerta 3 de CI valida sintaxis (`node --check`) y `qa_ui_audit.py --static` verifica IDs/handlers. Falta añadir pruebas unitarias JS o E2E headless que ejerzan flujos de modal/UI en navegador real. |
 | **DT-03** | **Nomenclatura interna heredada** | En Rust interno permanecen nombres como `ServerRole::Arquivos` (`nas-core/src/config.rs`) y `crates/nas-web/src/legacy.rs` (que atiende rutas productivas, no código muerto). Renombrar solo cuando no rompa contratos JSON/externos. |
 | **DT-04** | **Retiro progresivo de shims Bash en BATS** | `src/core/*.sh` y `tests/parity/fixtures/*.php` se conservan solo porque las suites BATS y el extractor de paridad todavía validan contra ellos. Podrán retirarse cuando todas las pruebas apunten 100% a los binarios `nas` reales. |
