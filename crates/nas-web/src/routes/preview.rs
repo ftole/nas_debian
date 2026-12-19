@@ -92,7 +92,10 @@ pub async fn files_content(
         .await
     {
         Ok(Ok(bytes)) => {
-            let content = String::from_utf8_lossy(&bytes).to_string();
+            let content = match String::from_utf8(bytes) {
+                Ok(text) => text,
+                Err(err) => String::from_utf8_lossy(err.as_bytes()).into_owned(),
+            };
             let lines = content.lines().count();
             axum::Json(ApiResponse::ok(
                 serde_json::json!({ "content": content, "lines_count": lines }),
