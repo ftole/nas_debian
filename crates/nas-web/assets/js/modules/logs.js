@@ -182,13 +182,7 @@ function copyLogDetail() {
     showToast('No hay texto técnico para copiar.', 'warning');
     return;
   }
-  if (!navigator.clipboard || !navigator.clipboard.writeText) {
-    showToast('El navegador no permite copiar automáticamente.', 'warning');
-    return;
-  }
-  navigator.clipboard.writeText(text)
-    .then(() => showToast('Texto técnico copiado.', 'success'))
-    .catch(() => showToast('No se pudo copiar el texto.', 'error'));
+  copyTextToClipboard(text, 'Texto técnico copiado.', 'No se pudo copiar el texto.');
 }
 
 function exportOrCopyLogs() {
@@ -211,34 +205,7 @@ function exportOrCopyLogs() {
     return `[${ts}] [${src}] [${user}@${ip}] [${action}] [${target}] [${status}] ${msg}`;
   });
 
-  const text = lines.join('\n');
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => {
-      showToast(`${logs.length} registros copiados al portapapeles.`, 'success');
-    }).catch(() => {
-      fallbackCopyText(text, logs.length);
-    });
-  } else {
-    fallbackCopyText(text, logs.length);
-  }
-}
-
-function fallbackCopyText(text, count) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.left = '-9999px';
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    document.execCommand('copy');
-    showToast(`${count} registros copiados al portapapeles.`, 'success');
-  } catch (err) {
-    showToast('No se pudo copiar al portapapeles.', 'error');
-  } finally {
-    document.body.removeChild(ta);
-  }
+  copyTextToClipboard(lines.join('\n'), `${logs.length} registros copiados al portapapeles.`);
 }
 
 async function verifyAuditIntegrity() {
