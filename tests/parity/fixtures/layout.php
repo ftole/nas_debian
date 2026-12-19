@@ -991,26 +991,6 @@ $serverRoleLabel = \App\Services\SystemService::getServerRoleLabel();
           </div>
         </div>
 
-        <!-- Barra de Pruebas Diagnósticas Rápidas -->
-        <div class="panel-card" style="margin-bottom:20px;">
-          <div class="panel-card-head" style="display:flex; justify-content:space-between; align-items:center;">
-            <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-wrench"></use></svg> Pruebas diagnósticas en vivo</h3>
-            <span class="badge badge-gray">Diagnóstico</span>
-          </div>
-          <div class="panel-card-body" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-diag-ping" onclick="runDiagnosticTest('ping')">
-              <svg class="icon icon-sm"><use href="#icon-network"></use></svg> Prueba de Conectividad (Ping)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-diag-disk-io" onclick="runDiagnosticTest('disk_io')">
-              <svg class="icon icon-sm"><use href="#icon-hard-drive"></use></svg> Prueba I/O de Disco (/srv/nas)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-diag-dns" onclick="runDiagnosticTest('dns')">
-              <svg class="icon icon-sm"><use href="#icon-search"></use></svg> Prueba de Resolución DNS
-            </button>
-            <div id="diag-test-result" style="font-size:12.5px; color:var(--text-muted); margin-left:auto;"></div>
-          </div>
-        </div>
-
         <!-- Tabla: Demonios y Servicios del Sistema -->
         <div class="panel-card" style="margin-bottom:20px;">
           <div class="panel-card-head">
