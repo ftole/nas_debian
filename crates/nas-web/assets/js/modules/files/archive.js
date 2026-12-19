@@ -55,8 +55,17 @@ async function loadUnrarEngine() {
       if (typeof factory !== 'function') {
         throw new Error('No se pudo inicializar el motor RAR.');
       }
-      return factory({ locateFile: (p) => `/js/vendor/${p}` });
-    })();
+      const ver = window.NAS_ASSET_VERSION;
+      return factory({
+        locateFile: (p) => {
+          const base = `/js/vendor/${p}`;
+          return ver ? `${base}?v=${encodeURIComponent(ver)}` : base;
+        },
+      });
+    })().catch((err) => {
+      ArchiveInspector.enginePromise = null;
+      throw err;
+    });
   }
   return ArchiveInspector.enginePromise;
 }
