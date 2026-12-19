@@ -48,19 +48,7 @@ function copyPasswordInput(inputId) {
     showToast('No hay contraseña para copiar.', 'warning');
     return;
   }
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(input.value).then(() => {
-      showToast('Contraseña copiada al portapapeles.', 'success');
-    }).catch(() => {
-      input.select();
-      document.execCommand('copy');
-      showToast('Contraseña copiada.', 'success');
-    });
-  } else {
-    input.select();
-    document.execCommand('copy');
-    showToast('Contraseña copiada.', 'info');
-  }
+  copyTextToClipboard(input.value, 'Contraseña copiada al portapapeles.');
 }
 
 function selectRoleCard(formPrefix, role) {
@@ -134,26 +122,7 @@ function copyUncPath(customVal = null) {
     ? String(customVal)
     : (document.getElementById('welcome-unc-path')?.value || '');
   if (!val) return;
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(val).then(() => {
-      showToast(`Ruta UNC copiada: ${val}`, 'success');
-    }).catch(() => {
-      const input = document.getElementById('welcome-unc-path');
-      if (input) {
-        input.select();
-        document.execCommand('copy');
-      }
-      showToast(`Ruta UNC copiada: ${val}`, 'success');
-    });
-  } else {
-    const input = document.getElementById('welcome-unc-path');
-    if (input) {
-      input.select();
-      document.execCommand('copy');
-    }
-    showToast(`Ruta UNC: ${val}`, 'info');
-  }
+  copyTextToClipboard(val, `Ruta UNC copiada: ${val}`);
 }
 
 function copyShareUnc(shareName) {
