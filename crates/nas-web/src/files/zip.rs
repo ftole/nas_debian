@@ -225,6 +225,7 @@ impl FileRoot {
 
         let mut total_written: u64 = 0;
         let mut last_space_check_bytes: u64 = 0;
+        let mut copy_buf = vec![0u8; 512 * 1024];
 
         if source.is_file() {
             let name = source
@@ -237,7 +238,14 @@ impl FileRoot {
                 staging_path: temp_guard.path(),
                 last_space_check: &mut last_space_check_bytes,
             };
-            add_to_zip(&mut writer, &options, &source, &name, &mut progress)?;
+            add_to_zip(
+                &mut writer,
+                &options,
+                &source,
+                &name,
+                &mut copy_buf,
+                &mut progress,
+            )?;
         } else {
             let entries = collect_files(&source, &mut total, max_zip_bytes)?;
             let mut progress = ZipWriteProgress {
@@ -252,6 +260,7 @@ impl FileRoot {
                     &options,
                     &absolute,
                     &relative_name,
+                    &mut copy_buf,
                     &mut progress,
                 )?;
             }
@@ -398,6 +407,7 @@ fn add_to_zip<W: std::io::Write + std::io::Seek>(
     options: &zip::write::SimpleFileOptions,
     path: &Path,
     name: &str,
+    buf: &mut [u8],
     progress: &mut ZipWriteProgress<'_>,
 ) -> NasResult<()> {
     use std::io::{Read, Write};
@@ -416,7 +426,6 @@ fn add_to_zip<W: std::io::Write + std::io::Seek>(
         .map_err(|error| NasError::Invalid(format!("zip: {error}")))?;
 
     let mut file = std::fs::File::open(path).map_err(|e| NasError::io(path, e))?;
-    let mut buf = vec![0u8; 1024 * 1024];
     loop {
         if progress.total.saturating_sub(*progress.last_space_check) >= 128 * 1024 * 1024 {
             *progress.last_space_check = *progress.total;
@@ -429,7 +438,7 @@ fn add_to_zip<W: std::io::Write + std::io::Seek>(
                 }
             }
         }
-        let read_n = file.read(&mut buf).map_err(|e| NasError::io(path, e))?;
+        let read_n = file.read(buf).map_err(|e| NasError::io(path, e))?;
         if read_n == 0 {
             break;
         }
