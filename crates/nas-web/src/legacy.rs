@@ -148,8 +148,34 @@ pub fn read_tail(path: &std::path::Path, max_lines: usize) -> String {
     lines[tail..].join("\n")
 }
 
-/// Contadores de recursos, respaldos y usuarios.
+fn dashboard_counts_store(
+) -> &'static std::sync::Mutex<Option<(std::path::PathBuf, std::time::Instant, Value)>> {
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<Option<(std::path::PathBuf, std::time::Instant, Value)>>> =
+        OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
+/// Invalida la caché de conteos del panel tras mutar shares, respaldos o usuarios.
+pub fn invalidate_dashboard_counts_cache() {
+    if let Ok(mut guard) = dashboard_counts_store().lock() {
+        *guard = None;
+    }
+}
+
+/// Contadores de recursos, respaldos y usuarios (con caché TTL de 3 s para polling de métricas).
 pub fn dashboard_counts(paths: &NasPaths) -> Value {
+    use std::time::{Duration, Instant};
+    let use_cache = !cfg!(test) && paths.samba_conf == std::path::Path::new("/etc/samba/smb.conf");
+    if use_cache {
+        if let Ok(guard) = dashboard_counts_store().lock() {
+            if let Some((cached_root, ts, val)) = guard.as_ref() {
+                if cached_root == &paths.samba_conf && ts.elapsed() < Duration::from_secs(3) {
+                    return val.clone();
+                }
+            }
+        }
+    }
     let shares = std::fs::read_to_string(&paths.samba_conf)
         .map(|text| nas_engine::parsers::smb::parse_shares(&text).len())
         .unwrap_or(0);
@@ -158,7 +184,13 @@ pub fn dashboard_counts(paths: &NasPaths) -> Value {
         .unwrap_or(0);
     let (users, _groups) = nas_engine::users::load_local();
     let users = nas_engine::users::managed_users(&users).len();
-    json!({ "shares": shares, "backups": backups, "users": users })
+    let val = json!({ "shares": shares, "backups": backups, "users": users });
+    if use_cache {
+        if let Ok(mut guard) = dashboard_counts_store().lock() {
+            *guard = Some((paths.samba_conf.clone(), Instant::now(), val.clone()));
+        }
+    }
+    val
 }
 
 /// Descripción legible de una expresión cron.
@@ -283,8 +315,16 @@ fn posix_info(_path: &std::path::Path) -> (String, String, String) {
 
 /// Elemento del explorador con los campos que espera `app.js`.
 pub fn file_item(root: &FileRoot, relative: &str, entry: &Entry) -> Value {
-    let absolute = root.root().join(&entry.path);
-    let (permissions, owner, group) = posix_info(&absolute);
+    let (permissions, owner, group) = match entry.posix {
+        Some((mode, uid, gid)) => {
+            let (owner, group) = cached_id_names(uid, gid);
+            (format!("{mode:o}"), owner, group)
+        }
+        None => {
+            let absolute = root.root().join(&entry.path);
+            posix_info(&absolute)
+        }
+    };
     let modified = chrono::DateTime::from_timestamp(entry.modified, 0)
         .map(|dt| {
             dt.with_timezone(&chrono::Local)
