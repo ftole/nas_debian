@@ -34,7 +34,6 @@ ed25519-dalek = { version = "2", default-features = false, features = ["std", "r
 axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["set-header"] }
 http-body-util = "0.1"
 hmac = "0.12"
 zip = { version = "2", default-features = false, features = ["deflate"] }
