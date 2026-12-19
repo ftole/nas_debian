@@ -103,6 +103,40 @@ function cleanErrorMessage(raw) {
   return str;
 }
 
+function isValidIanaTimezone(tz) {
+  if (!tz || typeof tz !== 'string') return false;
+  return tz.includes('/') || tz === 'UTC';
+}
+
+function formatServerTimeMs(ms, withSeconds = true) {
+  const numericMs = Number.isFinite(Number(ms))
+    ? Number(ms)
+    : Date.now() + _serverClock.timeDiffMs;
+  if (_serverClock.formatter && withSeconds) {
+    try {
+      return _serverClock.formatter.format(new Date(numericMs));
+    } catch (e) {
+      // Usa el respaldo por desplazamiento UTC fijo
+    }
+  } else if (isValidIanaTimezone(_serverClock.tzIana)) {
+    try {
+      return new Intl.DateTimeFormat('en-GB', {
+        timeZone: _serverClock.tzIana,
+        hour: '2-digit',
+        minute: '2-digit',
+        ...(withSeconds ? { second: '2-digit' } : {}),
+        hour12: false
+      }).format(new Date(numericMs));
+    } catch (e) {
+      // Usa el respaldo por desplazamiento UTC fijo
+    }
+  }
+  const serverDate = new Date(numericMs + (_serverClock.tzOffsetSec * 1000));
+  const pad = n => String(n).padStart(2, '0');
+  const hm = `${pad(serverDate.getUTCHours())}:${pad(serverDate.getUTCMinutes())}`;
+  return withSeconds ? `${hm}:${pad(serverDate.getUTCSeconds())}` : hm;
+}
+
 function initServerClock(serverConfig) {
   if (!serverConfig) return;
   if (typeof serverConfig === 'object') {
@@ -117,8 +151,9 @@ function initServerClock(serverConfig) {
     if (arguments[1]) _serverClock.tzAbbr = arguments[1];
   }
 
-  try {
-    if (_serverClock.tzIana) {
+  _serverClock.formatter = null;
+  if (isValidIanaTimezone(_serverClock.tzIana)) {
+    try {
       _serverClock.formatter = new Intl.DateTimeFormat('en-GB', {
         timeZone: _serverClock.tzIana,
         hour: '2-digit',
@@ -126,9 +161,9 @@ function initServerClock(serverConfig) {
         second: '2-digit',
         hour12: false
       });
+    } catch (e) {
+      _serverClock.formatter = null;
     }
-  } catch (e) {
-    _serverClock.formatter = null;
   }
 
   updateServerClockDisplay();
@@ -146,22 +181,8 @@ function updateServerClockDisplay(newTzAbbr) {
     _serverClock.tzAbbr = newTzAbbr;
   }
 
-  let timeStr = '';
   const nowServerMs = Date.now() + _serverClock.timeDiffMs;
-
-  if (_serverClock.formatter) {
-    try {
-      timeStr = _serverClock.formatter.format(new Date(nowServerMs));
-    } catch (e) {
-      timeStr = '';
-    }
-  }
-
-  if (!timeStr) {
-    const serverDate = new Date(nowServerMs + (_serverClock.tzOffsetSec * 1000));
-    const pad = n => String(n).padStart(2, '0');
-    timeStr = `${pad(serverDate.getUTCHours())}:${pad(serverDate.getUTCMinutes())}:${pad(serverDate.getUTCSeconds())}`;
-  }
+  const timeStr = formatServerTimeMs(nowServerMs, true);
 
   clockEl.textContent = timeStr;
 
