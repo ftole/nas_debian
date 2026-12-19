@@ -1,4 +1,4 @@
-use axum::extract::State;
+use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 
@@ -60,12 +60,27 @@ pub async fn render_shell(
     Html(html).into_response()
 }
 
+fn asset_cache_header(raw_query: Option<&str>) -> &'static str {
+    let has_version = raw_query.is_some_and(|q| {
+        q.split('&')
+            .any(|kv| kv.strip_prefix("v=").is_some_and(|v| !v.is_empty()))
+    });
+    if has_version {
+        "public, max-age=86400, immutable"
+    } else {
+        "public, max-age=300"
+    }
+}
+
 /// Hoja de estilos del panel.
-pub async fn css() -> Response {
+pub async fn css(RawQuery(q): RawQuery) -> Response {
     (
         [
             (axum::http::header::CONTENT_TYPE, "text/css; charset=utf-8"),
-            (axum::http::header::CACHE_CONTROL, "public, max-age=300"),
+            (
+                axum::http::header::CACHE_CONTROL,
+                asset_cache_header(q.as_deref()),
+            ),
         ],
         views::APP_CSS,
     )
@@ -120,75 +135,86 @@ pub async fn favicon_ico() -> Response {
         .into_response()
 }
 
+/// Paquete JS unificado del panel.
+pub async fn bundle_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::CORE_BUNDLE_JS, q.as_deref())
+}
+
 /// Comportamiento original del panel.
-pub async fn app_js() -> Response {
-    js_response(crate::assets::APP_JS)
+pub async fn app_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::APP_JS, q.as_deref())
 }
 
 /// Helpers compartidos (lib).
-pub async fn lib_api_js() -> Response {
-    js_response(crate::assets::LIB_API_JS)
+pub async fn lib_api_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::LIB_API_JS, q.as_deref())
 }
-pub async fn lib_modal_js() -> Response {
-    js_response(crate::assets::LIB_MODAL_JS)
+pub async fn lib_modal_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::LIB_MODAL_JS, q.as_deref())
 }
-pub async fn lib_utils_js() -> Response {
-    js_response(crate::assets::LIB_UTILS_JS)
+pub async fn lib_utils_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::LIB_UTILS_JS, q.as_deref())
 }
-pub async fn lib_toast_js() -> Response {
-    js_response(crate::assets::LIB_TOAST_JS)
+pub async fn lib_toast_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::LIB_TOAST_JS, q.as_deref())
 }
 
 /// Módulos por dominio.
-pub async fn module_storage_js() -> Response {
-    js_response(crate::assets::MODULE_STORAGE_JS)
+pub async fn module_storage_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_STORAGE_JS, q.as_deref())
 }
 
 /// Módulos por dominio: usuarios.
-pub async fn module_users_js() -> Response {
-    js_response(crate::assets::MODULE_USERS_JS)
+pub async fn module_users_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_USERS_JS, q.as_deref())
 }
 
 /// Visor de hojas de cálculo.
-pub async fn vendor_xlsx() -> Response {
-    js_response(crate::assets::XLSX_JS)
+pub async fn vendor_xlsx(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::XLSX_JS, q.as_deref())
 }
 
 /// Compresión ZIP en el navegador.
-pub async fn vendor_jszip() -> Response {
-    js_response(crate::assets::JSZIP_JS)
+pub async fn vendor_jszip(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::JSZIP_JS, q.as_deref())
 }
 
 /// Vista previa de documentos Word.
-pub async fn vendor_docx() -> Response {
-    js_response(crate::assets::DOCX_JS)
+pub async fn vendor_docx(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::DOCX_JS, q.as_deref())
 }
 
 /// Motor unrar (glue JS) para el inspector de archivos comprimidos.
-pub async fn vendor_unrar_js() -> Response {
-    js_response(crate::assets::UNRAR_JS)
+pub async fn vendor_unrar_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::UNRAR_JS, q.as_deref())
 }
 
 /// Binario WebAssembly del motor unrar.
-pub async fn vendor_unrar_wasm() -> Response {
+pub async fn vendor_unrar_wasm(RawQuery(q): RawQuery) -> Response {
     (
         [
             (axum::http::header::CONTENT_TYPE, "application/wasm"),
-            (axum::http::header::CACHE_CONTROL, "public, max-age=300"),
+            (
+                axum::http::header::CACHE_CONTROL,
+                asset_cache_header(q.as_deref()),
+            ),
         ],
         crate::assets::UNRAR_WASM,
     )
         .into_response()
 }
 
-pub fn js_response(bytes: &'static [u8]) -> Response {
+fn js_response_with_query(bytes: &'static [u8], raw_query: Option<&str>) -> Response {
     (
         [
             (
                 axum::http::header::CONTENT_TYPE,
                 "application/javascript; charset=utf-8",
             ),
-            (axum::http::header::CACHE_CONTROL, "public, max-age=300"),
+            (
+                axum::http::header::CACHE_CONTROL,
+                asset_cache_header(raw_query),
+            ),
         ],
         bytes,
     )
@@ -296,56 +322,56 @@ pub async fn page_audit(
 }
 
 /// Módulos por dominio: backups.
-pub async fn module_backups_js() -> Response {
-    js_response(crate::assets::MODULE_BACKUPS_JS)
+pub async fn module_backups_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_BACKUPS_JS, q.as_deref())
 }
 
 /// Módulos por dominio: dashboard.
-pub async fn module_dashboard_js() -> Response {
-    js_response(crate::assets::MODULE_DASHBOARD_JS)
+pub async fn module_dashboard_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_DASHBOARD_JS, q.as_deref())
 }
 
 /// Módulos por dominio: domain.
-pub async fn module_domain_js() -> Response {
-    js_response(crate::assets::MODULE_DOMAIN_JS)
+pub async fn module_domain_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_DOMAIN_JS, q.as_deref())
 }
 
 /// Módulos por dominio: files.
-pub async fn module_files_js() -> Response {
-    js_response(crate::assets::MODULE_FILES_JS)
+pub async fn module_files_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_FILES_JS, q.as_deref())
 }
 
 /// Módulos por dominio: logs.
-pub async fn module_logs_js() -> Response {
-    js_response(crate::assets::MODULE_LOGS_JS)
+pub async fn module_logs_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_LOGS_JS, q.as_deref())
 }
 
 /// Módulos por dominio: misc.
-pub async fn module_misc_js() -> Response {
-    js_response(crate::assets::MODULE_MISC_JS)
+pub async fn module_misc_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_MISC_JS, q.as_deref())
 }
 
 /// Módulos por dominio: notifications.
-pub async fn module_notifications_js() -> Response {
-    js_response(crate::assets::MODULE_NOTIFICATIONS_JS)
+pub async fn module_notifications_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_NOTIFICATIONS_JS, q.as_deref())
 }
 
 /// Módulos por dominio: services.
-pub async fn module_services_js() -> Response {
-    js_response(crate::assets::MODULE_SERVICES_JS)
+pub async fn module_services_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_SERVICES_JS, q.as_deref())
 }
 
 /// Módulos por dominio: shares.
-pub async fn module_shares_js() -> Response {
-    js_response(crate::assets::MODULE_SHARES_JS)
+pub async fn module_shares_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_SHARES_JS, q.as_deref())
 }
 
 /// Módulos por dominio: system.
-pub async fn module_system_js() -> Response {
-    js_response(crate::assets::MODULE_SYSTEM_JS)
+pub async fn module_system_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_SYSTEM_JS, q.as_deref())
 }
 
 /// Módulos por dominio: terminal.
-pub async fn module_terminal_js() -> Response {
-    js_response(crate::assets::MODULE_TERMINAL_JS)
+pub async fn module_terminal_js(RawQuery(q): RawQuery) -> Response {
+    js_response_with_query(crate::assets::MODULE_TERMINAL_JS, q.as_deref())
 }
