@@ -3,12 +3,14 @@
 pub mod telemetry;
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::time::Duration;
 
 use nas_core::NasPaths;
 use nas_exec::{CommandSpec, Runner, SudoMode};
 use serde::Serialize;
 
+use crate::helpers::fs::{parse_ufw_conf_enabled, systemctl_active_batch};
 use crate::helpers::network::{read_pending_change_info, PendingNetworkChange};
 use crate::parsers::{ip, resolv, smb, ss};
 
@@ -146,40 +148,22 @@ fn collect_linux(runner: &Runner, paths: &NasPaths) -> NetworkOverview {
         .unwrap_or_default();
 
     let samba = collect_samba(runner, paths);
-    let services = ["smbd", "nmbd", "wsdd2"]
+    let net_units = ["smbd", "nmbd", "wsdd2"];
+    let svc_states = systemctl_active_batch(runner, &net_units);
+    let services = net_units
         .into_iter()
-        .map(|service| {
-            let active = runner
-                .run(
-                    &CommandSpec::new("systemctl")
-                        .args(["is-active", service])
-                        .timeout(Duration::from_secs(5)),
-                )
-                .map(|out| out.stdout == "active")
-                .unwrap_or(false);
-            (service.to_string(), active)
-        })
+        .enumerate()
+        .map(|(idx, service)| (service.to_string(), svc_states[idx]))
         .collect();
 
-    let mut listening = runner
+    let listening = runner
         .run(
             &CommandSpec::new("ss")
-                .args(["-H", "-tln"])
+                .args(["-H", "-tuln"])
                 .timeout(Duration::from_secs(5)),
         )
-        .map(|out| ss::parse_ss(&out.stdout, "tcp"))
+        .map(|out| ss::parse_ss_combined(&out.stdout))
         .unwrap_or_default();
-    listening.extend(
-        runner
-            .run(
-                &CommandSpec::new("ss")
-                    .args(["-H", "-uln"])
-                    .timeout(Duration::from_secs(5)),
-            )
-            .map(|out| ss::parse_ss(&out.stdout, "udp"))
-            .unwrap_or_default(),
-    );
-    listening.sort_by_key(|port| (port.port, port.proto.clone()));
 
     let neighbors = runner
         .run(
@@ -207,6 +191,25 @@ fn collect_linux(runner: &Runner, paths: &NasPaths) -> NetworkOverview {
     let pending_change = read_pending_change_info(&paths.state_dir);
     let now = chrono::Local::now();
 
+    let derived_primary_ip = route
+        .as_ref()
+        .and_then(|r| r.device.as_deref())
+        .and_then(|dev| interfaces.iter().find(|i| i.name == dev))
+        .and_then(|i| i.ipv4.clone())
+        .or_else(|| {
+            interfaces
+                .iter()
+                .find(|i| {
+                    i.name != "lo"
+                        && !i.name.starts_with("docker")
+                        && !i.name.starts_with("veth")
+                        && !i.name.starts_with("virbr")
+                        && i.ipv4.as_deref().is_some_and(|ip| !ip.starts_with("127."))
+                })
+                .and_then(|i| i.ipv4.clone())
+        })
+        .or_else(|| primary_ip(runner));
+
     NetworkOverview {
         hostname,
         netbios: samba
@@ -215,7 +218,7 @@ fn collect_linux(runner: &Runner, paths: &NasPaths) -> NetworkOverview {
             .unwrap_or_else(|| "SRV-NAS".to_string()),
         workgroup: samba.workgroup.clone(),
         interfaces,
-        primary_ip: primary_ip(runner),
+        primary_ip: derived_primary_ip,
         gateway: route.as_ref().and_then(|route| route.gateway.clone()),
         dns,
         dhcp: route.is_some_and(|route| route.dhcp),
@@ -302,15 +305,7 @@ fn collect_samba(runner: &Runner, paths: &NasPaths) -> smb::SambaConfig {
 
 fn collect_firewall(runner: &Runner) -> FirewallStatus {
     let ufw_source = "/etc/ufw/ufw.conf";
-    let ufw_active = read_optional(ufw_source).is_some_and(|text| {
-        text.lines().any(|line| match line.split_once('=') {
-            Some((key, value)) => {
-                key.trim().eq_ignore_ascii_case("ENABLED")
-                    && value.trim().eq_ignore_ascii_case("yes")
-            }
-            None => false,
-        })
-    });
+    let ufw_active = parse_ufw_conf_enabled(Path::new(ufw_source));
 
     if ufw_active {
         return FirewallStatus {
