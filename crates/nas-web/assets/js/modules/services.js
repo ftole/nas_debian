@@ -67,31 +67,4 @@ async function stopService(service) { return manageServiceAction(service, 'stop'
 async function reloadService(service) { return manageServiceAction(service, 'reload'); }
 async function restartService(service) { return manageServiceAction(service, 'restart'); }
 
-async function runDiagnosticTest(type) {
-  const resultEl = document.getElementById('diag-test-result');
-  if (resultEl) {
-    resultEl.innerHTML = `<span style="color:var(--text-muted);"><svg class="icon icon-sm spin"><use href="#icon-refresh"></use></svg> Ejecutando prueba ${escapeHtml(type)}...</span>`;
-  }
-  showToast(`Ejecutando comprobación de ${type}...`, 'info', { title: 'Diagnóstico' });
-
-  try {
-    const res = await apiFetch('/api/diagnostics/run', {
-      method: 'POST',
-      body: JSON.stringify({ type }),
-    });
-
-    if (resultEl) {
-      const isOk = res.status === 'success';
-      const color = isOk ? 'var(--accent-success)' : 'var(--accent-danger)';
-      resultEl.innerHTML = `<span style="color:${color}; font-weight:600;">[${isOk ? 'OK' : 'FALLO'}] ${escapeHtml(res.message || 'Prueba completada')}</span>`;
-    }
-    showToast(res.message || 'Comprobación completada correctamente.', 'success', { title: 'Diagnóstico' });
-  } catch (e) {
-    const cleanMsg = cleanErrorMessage(e.message);
-    if (resultEl) {
-      resultEl.innerHTML = `<span style="color:var(--accent-danger); font-weight:600;">${escapeHtml(cleanMsg)}</span>`;
-    }
-  }
-}
-
 // ==============================================================================
