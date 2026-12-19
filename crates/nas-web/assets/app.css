@@ -2598,3 +2598,92 @@ code, kbd, pre, samp {
     flex-basis: 40%;
   }
 }
+
+.net-traffic-stats {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.net-rate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: var(--bg-body);
+}
+
+.net-rate-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.net-chart-wrap {
+  position: relative;
+  width: 100%;
+  height: 190px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-body);
+  padding: 8px;
+}
+
+#net-traffic-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.net-radar-wrap {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  margin: 8px auto 14px auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.net-radar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--accent-primary);
+  opacity: 0;
+  animation: netRadarPulse 1.6s cubic-bezier(0.2, 0.7, 0.4, 1) infinite;
+}
+
+.net-radar-ring.delay {
+  animation-delay: 0.75s;
+}
+
+.net-radar-core {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 18px rgba(59, 130, 246, 0.45);
+  z-index: 1;
+}
+
+@keyframes netRadarPulse {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+}
