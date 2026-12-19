@@ -9,8 +9,8 @@ use serde::Deserialize;
 
 use crate::extractors::AdminUser;
 use crate::routes::common::{
-    audit_ip, bad_request, extract_client_ip, is_rate_limited_db, rate_limited_response,
-    run_nas_helper, server_error,
+    audit_ip, bad_request, enforce_rate_limit, extract_client_ip, fail_audited, run_nas_helper,
+    server_error,
 };
 use crate::AppState;
 
@@ -50,35 +50,31 @@ pub async fn security_audit_run(
     let user = admin.user().username().to_string();
     let mode = body.mode.trim().to_ascii_lowercase();
     if !matches!(mode.as_str(), "quick" | "lynis" | "aide" | "aide_init") {
-        audit_ip(
+        return fail_audited(
             &state,
             &headers,
             &user,
             "security_audit",
             &mode,
-            "FAILED",
             "modo inválido",
+            bad_request("modo de auditoría inválido (usa quick, lynis, aide o aide_init)"),
         )
         .await;
-        return bad_request("modo de auditoría inválido (usa quick, lynis, aide o aide_init)");
     }
 
     let ip = extract_client_ip(&headers);
-    if is_rate_limited_db(&state, format!("sec_audit:{ip}:{user}"), 120, 6).await {
-        audit_ip(
-            &state,
-            &headers,
-            &user,
-            "security_audit",
-            &mode,
-            "FAILED",
-            "rate_limit",
-        )
-        .await;
-        return rate_limited_response(
-            120,
-            "Demasiadas ejecuciones de auditoría en poco tiempo. Espera unos minutos.",
-        );
+    if let Some(resp) = enforce_rate_limit(
+        &state,
+        &headers,
+        format!("sec_audit:{ip}:{user}"),
+        120,
+        6,
+        (&user, "security_audit", &mode),
+        "Demasiadas ejecuciones de auditoría en poco tiempo. Espera unos minutos.",
+    )
+    .await
+    {
+        return resp;
     }
 
     let mode_arg = mode.clone();
@@ -111,30 +107,28 @@ pub async fn security_audit_run(
             Json(ApiResponse::ok(payload, msg)).into_response()
         }
         Ok(Err(err)) => {
-            audit_ip(
+            fail_audited(
                 &state,
                 &headers,
                 &user,
                 "security_audit",
                 &mode,
-                "FAILED",
                 &err,
+                bad_request(&err),
             )
-            .await;
-            bad_request(&err)
+            .await
         }
         Err(_) => {
-            audit_ip(
+            fail_audited(
                 &state,
                 &headers,
                 &user,
                 "security_audit",
                 &mode,
-                "FAILED",
                 "interrumpido",
+                server_error("ejecución de auditoría interrumpida"),
             )
-            .await;
-            server_error("ejecución de auditoría interrumpida")
+            .await
         }
     }
 }
