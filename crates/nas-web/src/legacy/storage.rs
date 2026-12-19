@@ -132,7 +132,7 @@ fn load_persisted_cache_from_file(path: &Path) -> HashMap<String, TaskStorageSum
     map
 }
 
-fn persist_cache_to_file(path: &Path, map: &HashMap<String, TaskStorageSummary>) {
+fn persist_cache_to_file(path: &Path, json: &str) {
     static PERSIST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -140,9 +140,6 @@ fn persist_cache_to_file(path: &Path, map: &HashMap<String, TaskStorageSummary>)
         return;
     };
     let _ = std::fs::create_dir_all(parent);
-    let Ok(json) = serde_json::to_string(map) else {
-        return;
-    };
     let _guard = PERSIST_LOCK
         .get_or_init(|| Mutex::new(()))
         .lock()
@@ -212,27 +209,29 @@ fn get_cached_entry(task_id: &str) -> Option<(TaskStorageSummary, bool)> {
 }
 
 fn store_task_storage(task_id: &str, summary: TaskStorageSummary) {
-    let snapshot = if let Ok(mut cache) = storage_cache().lock() {
+    let json = if let Ok(mut cache) = storage_cache().lock() {
         cache.insert(task_id.to_string(), summary);
-        cache.clone()
+        serde_json::to_string(&*cache).ok()
     } else {
         return;
     };
-    if let Some(path) = cache_file_path() {
-        persist_cache_to_file(&path, &snapshot);
+    if let (Some(path), Some(json)) = (cache_file_path(), json) {
+        persist_cache_to_file(&path, &json);
     }
 }
 
 /// Invalida la caché de almacenamiento de una tarea tras congelar o eliminar respaldos.
 pub fn invalidate_task_storage_cache(task_id: &str) {
-    let snapshot = if let Ok(mut cache) = storage_cache().lock() {
-        cache.remove(task_id);
-        Some(cache.clone())
+    let json = if let Ok(mut cache) = storage_cache().lock() {
+        if cache.remove(task_id).is_none() {
+            return;
+        }
+        serde_json::to_string(&*cache).ok()
     } else {
         None
     };
-    if let (Some(path), Some(snap)) = (cache_file_path(), snapshot) {
-        persist_cache_to_file(&path, &snap);
+    if let (Some(path), Some(json)) = (cache_file_path(), json) {
+        persist_cache_to_file(&path, &json);
     }
 }
 
@@ -655,7 +654,8 @@ mod tests {
                 computed_at_epoch: 9_999_999,
             },
         );
-        persist_cache_to_file(&cache_path, &map);
+        let json = serde_json::to_string(&map).expect("json");
+        persist_cache_to_file(&cache_path, &json);
         let loaded = load_persisted_cache_from_file(&cache_path);
         let entry = loaded.get("cold_task").expect("loaded entry");
         assert_eq!(entry.full_size_bytes, 4096);
