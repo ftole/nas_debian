@@ -8,6 +8,8 @@
 pub mod accounts;
 /// Control, instalación, programación y pruebas de tareas de respaldo.
 pub mod backup;
+/// Utilidades compartidas de sistema de archivos seguro y estado privilegiado.
+pub mod fs;
 /// Gestión segura de red con protección anti-rotura y reversión automática.
 pub mod network;
 /// Gestión de paquetes Debian instalados y actualizaciones controladas.
