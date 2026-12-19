@@ -62,6 +62,11 @@ impl AuditEntry {
     /// Calcula y asigna el hash encadenado.
     pub fn seal(mut self, prev_hash: &str) -> Self {
         self.prev_hash = prev_hash.to_string();
+        self.hash = self.compute_hash_with_prev(prev_hash);
+        self
+    }
+
+    fn compute_hash_with_prev(&self, prev_hash: &str) -> String {
         let canonical = format!(
             "{}|{}|{}|{}|{}|{}|{}|{}",
             self.ts,
@@ -71,12 +76,11 @@ impl AuditEntry {
             self.target,
             self.result,
             self.detail,
-            self.prev_hash
+            prev_hash
         );
         let mut hasher = Sha256::new();
         hasher.update(canonical.as_bytes());
-        self.hash = hex::encode(hasher.finalize());
-        self
+        hex::encode(hasher.finalize())
     }
 }
 
@@ -270,29 +274,54 @@ impl AuditLog {
         Ok(sealed)
     }
 
-    /// Verifica la integridad completa de la cadena.
+    /// Verifica la integridad completa de la cadena en streaming O(1) sin cargar todo el archivo en RAM.
     pub fn verify(&self) -> NasResult<usize> {
-        let content =
-            std::fs::read_to_string(&self.path).map_err(|e| NasError::io(&self.path, e))?;
+        use std::io::BufRead;
 
-        let non_empty: Vec<(usize, &str)> = content
-            .lines()
-            .enumerate()
-            .filter(|(_, line)| !line.trim().is_empty())
-            .collect();
-        let total = non_empty.len();
-
+        let file = std::fs::File::open(&self.path).map_err(|e| NasError::io(&self.path, e))?;
+        let mut reader = std::io::BufReader::with_capacity(64 * 1024, file);
         let mut expected_prev = String::from("0");
-        let mut count = 0;
+        let mut count = 0usize;
+        let mut line_no = 0usize;
+        let mut line_buf = String::with_capacity(512);
+        let mut probe_buf = String::with_capacity(512);
 
-        for (pos, (index, line)) in non_empty.iter().enumerate() {
-            let entry: AuditEntry = match serde_json::from_str(line) {
+        loop {
+            line_buf.clear();
+            let read_bytes = reader
+                .read_line(&mut line_buf)
+                .map_err(|e| NasError::io(&self.path, e))?;
+            if read_bytes == 0 {
+                break;
+            }
+            line_no += 1;
+            let trimmed = line_buf.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+
+            let entry: AuditEntry = match serde_json::from_str(trimmed) {
                 Ok(entry) => entry,
                 Err(err) => {
-                    if pos + 1 == total {
+                    let mut has_more_non_empty = false;
+                    loop {
+                        probe_buf.clear();
+                        if reader
+                            .read_line(&mut probe_buf)
+                            .map_err(|e| NasError::io(&self.path, e))?
+                            == 0
+                        {
+                            break;
+                        }
+                        if !probe_buf.trim().is_empty() {
+                            has_more_non_empty = true;
+                            break;
+                        }
+                    }
+                    if !has_more_non_empty {
                         return Err(NasError::Invalid(format!(
                             "última entrada truncada en la línea {} (posible corte eléctrico; {} entradas previas íntegras): {err}",
-                            index + 1,
+                            line_no,
                             count
                         )));
                     }
@@ -302,15 +331,14 @@ impl AuditLog {
             if entry.prev_hash != expected_prev {
                 return Err(NasError::Invalid(format!(
                     "cadena de auditoría rota en la línea {}",
-                    index + 1
+                    line_no
                 )));
             }
 
-            let recomputed = entry.clone().seal(&expected_prev);
-            if recomputed.hash != entry.hash {
+            if entry.compute_hash_with_prev(&expected_prev) != entry.hash {
                 return Err(NasError::Invalid(format!(
                     "hash alterado en la línea {}",
-                    index + 1
+                    line_no
                 )));
             }
 
@@ -592,6 +620,38 @@ mod tests {
             .expect("append");
         assert_eq!(entry.prev_hash, "0");
         assert_eq!(log.verify().expect("verify"), 1);
+        let _ = std::fs::remove_file(log.path());
+    }
+
+    #[test]
+    fn verify_streaming_soporta_bitacora_grande_y_detecta_corrupcion_intermedia() {
+        let log = temp_log("verify-large-stream");
+        let total_entries = 600usize;
+        for i in 0..total_entries {
+            log.append(AuditEntry::new(
+                "admin",
+                "panel",
+                "share",
+                format!("carpeta_{i:04}"),
+                "SUCCESS",
+                "detalle_streaming_largo_para_superar_buffer_64kib",
+            ))
+            .expect("append");
+        }
+        assert!(
+            std::fs::metadata(log.path()).expect("meta").len() > 70_000,
+            "debe superar el búfer de lectura de 64 KiB"
+        );
+        assert_eq!(log.verify().expect("streaming OK"), total_entries);
+
+        // Alterar una línea intermedia debe seguir reportando error JSON o de hash (no truncado final).
+        let raw = std::fs::read_to_string(log.path()).expect("read");
+        let mut lines: Vec<String> = raw.lines().map(str::to_string).collect();
+        lines[10] = "{corrupto".to_string();
+        std::fs::write(log.path(), format!("{}\n", lines.join("\n"))).expect("write");
+        let err = log.verify().expect_err("corrupción intermedia");
+        assert!(!err.to_string().contains("última entrada truncada"));
+
         let _ = std::fs::remove_file(log.path());
     }
 
