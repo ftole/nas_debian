@@ -474,8 +474,25 @@ pub fn run_quick_audit(runner: &Runner, paths: &NasPaths) -> NasResult<SecurityA
 
     let audit_path = paths.audit_log();
     let (audit_ok, audit_detail) = if audit_path.is_file() {
-        let count = std::fs::read_to_string(&audit_path)
-            .map(|s| s.lines().filter(|l| !l.trim().is_empty()).count())
+        let count = std::fs::File::open(&audit_path)
+            .map(|f| {
+                use std::io::BufRead;
+                let mut reader = std::io::BufReader::with_capacity(32 * 1024, f);
+                let mut line = String::with_capacity(256);
+                let mut n = 0usize;
+                loop {
+                    line.clear();
+                    match reader.read_line(&mut line) {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => {
+                            if !line.trim().is_empty() {
+                                n += 1;
+                            }
+                        }
+                    }
+                }
+                n
+            })
             .unwrap_or(0);
         (
             true,
