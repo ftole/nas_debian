@@ -16,46 +16,10 @@
     })();
   </script>
   <meta name="csrf-token" content="%%csrf_token%%">
-  <script>window.NAS_IS_ADMIN = %%js_is_admin%%; window.NAS_IS_SUPER = %%js_is_super%%; window.NAS_ROLE = %%role_json%%; window.NAS_SERVER_ROLE = %%server_role_json%%; window.NAS_INITIAL_SERVER_TIME = { timestamp: %%now_ts%%, time: '%%clock_time%%', datetime: '%%clock_datetime%%', timezone: '%%clock_zone%%', tz: '%%clock_tz%%', offset: %%tz_offset%% };</script>
+  <script>window.NAS_IS_ADMIN = %%js_is_admin%%; window.NAS_IS_SUPER = %%js_is_super%%; window.NAS_ROLE = %%role_json%%; window.NAS_SERVER_ROLE = %%server_role_json%%; window.NAS_ASSET_VERSION = '%%asset_version%%'; window.NAS_INITIAL_SERVER_TIME = { timestamp: %%now_ts%%, time: '%%clock_time%%', datetime: '%%clock_datetime%%', timezone: '%%clock_zone%%', tz: '%%clock_tz%%', offset: %%tz_offset%% };</script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" href="/favicon.ico">
   <link rel="stylesheet" href="/css/app.css?v=%%asset_version%%">
-  <style>
-    .badge-antispam {
-      display: inline-flex;
-      align-items: center;
-      padding: 1px 6px;
-      font-size: 11px;
-      font-weight: 700;
-      border-radius: 10px;
-      background: rgba(245, 158, 11, 0.18);
-      color: #fbbf24;
-      border: 1px solid rgba(245, 158, 11, 0.35);
-      margin-left: 6px;
-      letter-spacing: 0.5px;
-    }
-    [data-theme="light"] .badge-antispam {
-      background: rgba(217, 119, 6, 0.14);
-      color: #b45309;
-      border: 1px solid rgba(217, 119, 6, 0.3);
-    }
-    .table-logs-ip {
-      display: block;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 11px;
-      color: var(--text-muted);
-      margin-top: 2px;
-    }
-    .table-logs-ip code {
-      background: rgba(255, 255, 255, 0.05);
-      padding: 1px 4px;
-      border-radius: 4px;
-      font-size: 10.5px;
-    }
-    [data-theme="light"] .table-logs-ip code {
-      background: rgba(0, 0, 0, 0.05);
-    }
-  </style>
 </head>
 <body>
 
@@ -4296,23 +4260,6 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
   <script>
     window.SERVER_ACTIVE_VIEW = "%%activeView%%";
   </script>
-  <script src="/js/lib/utils.js?v=%%asset_version%%"></script>
-  <script src="/js/lib/toast.js?v=%%asset_version%%"></script>
-  <script src="/js/lib/modal.js?v=%%asset_version%%"></script>
-  <script src="/js/lib/api.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/storage.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/users.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/dashboard.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/shares.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/backups.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/services.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/logs.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/terminal.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/system.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/misc.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/notifications.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/files.js?v=%%asset_version%%"></script>
-  <script src="/js/modules/domain.js?v=%%asset_version%%"></script>
-  <script src="/js/app.js?v=%%asset_version%%"></script>
+  <script src="/js/bundle.js?v=%%asset_version%%"></script>
 </body>
 </html>
