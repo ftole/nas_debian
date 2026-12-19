@@ -241,7 +241,9 @@ pub fn shell(context: &Shell<'_>, csrf: &str) -> String {
         "clock_datetime_tz",
         now.format("%Y-%m-%d %H:%M:%S %Z").to_string(),
     );
-    token(&mut tokens, "clock_zone", now.format("%Z").to_string());
+    let server_zone =
+        nas_engine::status::resolve_iana_timezone().unwrap_or_else(|| now.format("%Z").to_string());
+    token(&mut tokens, "clock_zone", escape(&server_zone));
     token(
         &mut tokens,
         "js_is_admin",
