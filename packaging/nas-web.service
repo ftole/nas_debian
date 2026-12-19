@@ -16,6 +16,7 @@ RestartSec=2
 TimeoutStopSec=10
 
 # Cuotas de recursos para evitar saturación de CPU, RAM y E/S del servidor NAS
+Environment="MALLOC_ARENA_MAX=2"
 MemoryHigh=512M
 MemoryMax=1G
 CPUQuota=200%
