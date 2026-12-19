@@ -1,3 +1,6 @@
+mod network_ops;
+mod packages;
+mod security_audit;
 mod updates;
 
 use axum::extract::State;
@@ -12,6 +15,16 @@ use super::common::{audit_ip, run_json, server_error};
 use crate::extractors::{AdminUser, AuthenticatedUser};
 use crate::AppState;
 
+#[allow(unused_imports)]
+pub use network_ops::{
+    network_apply_interface, network_confirm_interface, network_control_service, network_dns_check,
+    network_firewall_allow, network_firewall_delete, network_firewall_list, network_probe,
+    network_rollback_interface, network_set_dns, network_set_workgroup,
+};
+#[allow(unused_imports)]
+pub use packages::{system_packages_check, system_packages_list, system_packages_upgrade};
+#[allow(unused_imports)]
+pub use security_audit::{security_audit_run, security_audit_status};
 #[allow(unused_imports)]
 pub use updates::{
     is_newer_version, parse_semver, system_update_rollback, system_update_run, system_updates,
@@ -384,8 +397,36 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/metrics", get(metrics))
         .route("/api/network", get(network))
+        .route("/api/network/dns/check", post(network_dns_check))
+        .route("/api/network/firewall", get(network_firewall_list))
+        .route("/api/network/firewall/allow", post(network_firewall_allow))
+        .route(
+            "/api/network/firewall/delete",
+            post(network_firewall_delete),
+        )
+        .route("/api/network/probe", post(network_probe))
+        .route("/api/network/dns", post(network_set_dns))
+        .route("/api/network/workgroup", post(network_set_workgroup))
+        .route("/api/network/service", post(network_control_service))
+        .route("/api/network/interface", post(network_apply_interface))
+        .route(
+            "/api/network/interface/confirm",
+            post(network_confirm_interface),
+        )
+        .route(
+            "/api/network/interface/rollback",
+            post(network_rollback_interface),
+        )
         .route("/api/security/status", get(security_status))
+        .route("/api/security/audit", get(security_audit_status))
+        .route("/api/security/audit/run", post(security_audit_run))
         .route("/api/system/updates", get(system_updates))
+        .route("/api/system/packages", get(system_packages_list))
+        .route("/api/system/packages/check", post(system_packages_check))
+        .route(
+            "/api/system/packages/upgrade",
+            post(system_packages_upgrade),
+        )
         .route("/api/system/applications", get(system_applications))
         .route("/api/system/reboot", post(system_reboot))
         .route("/api/system/update/run", post(system_update_run))
