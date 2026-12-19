@@ -301,15 +301,7 @@ function copyUserWelcomeMemo() {
     `============================================`,
   ].join('\n');
 
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(memo).then(() => {
-      showToast('Ficha de acceso copiada al portapapeles.', 'success');
-    }).catch(() => {
-      copyUncPath(memo);
-    });
-  } else {
-    copyUncPath(memo);
-  }
+  copyTextToClipboard(memo, 'Ficha de acceso copiada al portapapeles.');
 }
 
 async function deleteUser(username) {
