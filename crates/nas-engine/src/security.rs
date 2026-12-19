@@ -9,7 +9,8 @@
 //!   `sudoers` validado con `visudo -cf` y máscara de suspensión ACPI.
 
 use std::path::Path;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use nas_core::NasResult;
 use nas_exec::{CommandSpec, Runner, SudoMode};
@@ -32,8 +33,9 @@ pub use firewall::{
     parse_ssh_server_port, render_ufw_default_ipv6_disabled,
 };
 
+use crate::helpers::fs::{parse_ufw_conf_enabled, systemctl_active_batch};
 use acls::{has_acl_tools, resolve_state_dir};
-use firewall::{configure_ufw_firewall, is_ufw_enabled_file};
+use firewall::configure_ufw_firewall;
 use services::{
     has_any_ssh_authorized_key, sync_artifact_if_changed, sync_nginx_conf_validated,
     sync_sudoers_validated, AIDE_NAS_RULES, APT_AUTO_UPGRADES, APT_UNATTENDED_NAS, AUDIT_RULES,
@@ -119,10 +121,47 @@ pub(super) fn service_is_active(runner: &Runner, unit: &str) -> bool {
         .unwrap_or(false)
 }
 
+const SECURITY_STATUS_TTL: Duration = Duration::from_secs(5);
+static SECURITY_STATUS_CACHE: OnceLock<Mutex<Option<(Instant, SecurityStatus)>>> = OnceLock::new();
+
+fn invalidate_security_status_cache() {
+    if let Ok(mut guard) = SECURITY_STATUS_CACHE
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+    {
+        *guard = None;
+    }
+}
+
+struct SecurityStatusCacheResetGuard;
+
+impl Drop for SecurityStatusCacheResetGuard {
+    fn drop(&mut self) {
+        invalidate_security_status_cache();
+    }
+}
+
 /// Recopila el estado actual de los controles de seguridad del host.
 pub fn status(runner: &Runner) -> SecurityStatus {
-    let ufw_on = is_ufw_enabled_file(Path::new("/etc/ufw/ufw.conf"));
-    let nft_on = service_is_active(runner, "nftables");
+    if !cfg!(test) {
+        if let Ok(guard) = SECURITY_STATUS_CACHE
+            .get_or_init(|| Mutex::new(None))
+            .lock()
+        {
+            if let Some((ts, st)) = guard.as_ref() {
+                if ts.elapsed() < SECURITY_STATUS_TTL {
+                    return st.clone();
+                }
+            }
+        }
+    }
+
+    let ufw_on = parse_ufw_conf_enabled(Path::new("/etc/ufw/ufw.conf"));
+    let svc_active = systemctl_active_batch(runner, &["nftables", "fail2ban", "auditd"]);
+    let nft_on = svc_active[0];
+    let fail2ban_active = svc_active[1];
+    let auditd_active = svc_active[2];
+
     let (firewall_active, firewall_backend) = if ufw_on {
         (true, "ufw".to_string())
     } else if nft_on {
@@ -151,14 +190,14 @@ pub fn status(runner: &Runner) -> SecurityStatus {
     let unattended_bin_present = Path::new("/usr/bin/unattended-upgrade").is_file()
         || Path::new("/usr/bin/unattended-upgrades").is_file();
 
-    SecurityStatus {
+    let res = SecurityStatus {
         firewall_active,
         firewall_backend,
-        fail2ban_active: service_is_active(runner, "fail2ban"),
+        fail2ban_active,
         fail2ban_configured: Path::new("/etc/fail2ban/jail.d/nas.local").is_file(),
         unattended_upgrades_configured: unattended_bin_present
             && Path::new("/etc/apt/apt.conf.d/20auto-upgrades").is_file(),
-        auditd_active: service_is_active(runner, "auditd"),
+        auditd_active,
         audit_rules_present: Path::new("/etc/audit/rules.d/nas.rules").is_file(),
         aide_rules_present: Path::new("/etc/aide/aide.conf.d/75_aide_nas").is_file(),
         aide_db_initialized: Path::new("/var/lib/aide/aide.db").is_file()
@@ -167,7 +206,18 @@ pub fn status(runner: &Runner) -> SecurityStatus {
         sudoers_synced,
         sleep_masked,
         ssh_hardened: Path::new("/etc/ssh/sshd_config.d/99-nas-hardening.conf").is_file(),
+    };
+
+    if !cfg!(test) {
+        if let Ok(mut guard) = SECURITY_STATUS_CACHE
+            .get_or_init(|| Mutex::new(None))
+            .lock()
+        {
+            *guard = Some((Instant::now(), res.clone()));
+        }
     }
+
+    res
 }
 
 /// Aplica (o simula con `options.apply == false`) el endurecimiento integral del servidor.
@@ -192,6 +242,9 @@ pub fn harden(runner: &Runner, options: &HardenOptions) -> NasResult<HardenRepor
             warnings,
         });
     }
+
+    // Invalida el caché de seguridad incluso si harden() retorna Err a mitad de ejecución.
+    let _cache_reset = SecurityStatusCacheResetGuard;
 
     // 1. Sincronizar unidad systemd nas-web.service (retira AmbientCapabilities heredadas) y sudoers acotado.
     let mut restart_nas_web = false;
@@ -577,6 +630,8 @@ pub fn harden(runner: &Runner, options: &HardenOptions) -> NasResult<HardenRepor
             warnings.push("no se pudo inicializar la base de AIDE automáticamente".into());
         }
     }
+
+    drop(_cache_reset);
 
     Ok(HardenReport {
         applied: true,
