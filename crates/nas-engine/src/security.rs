@@ -161,7 +161,8 @@ pub fn status(runner: &Runner) -> SecurityStatus {
         auditd_active: service_is_active(runner, "auditd"),
         audit_rules_present: Path::new("/etc/audit/rules.d/nas.rules").is_file(),
         aide_rules_present: Path::new("/etc/aide/aide.conf.d/75_aide_nas").is_file(),
-        aide_db_initialized: Path::new("/var/lib/aide/aide.db").is_file(),
+        aide_db_initialized: Path::new("/var/lib/aide/aide.db").is_file()
+            || Path::new("/var/lib/aide/aide.db.gz").is_file(),
         systemd_hardened,
         sudoers_synced,
         sleep_masked,
@@ -450,6 +451,32 @@ pub fn harden(runner: &Runner, options: &HardenOptions) -> NasResult<HardenRepor
     // 4. Cortafuegos de red UFW (con anti-lockout).
     configure_ufw_firewall(runner, options, &mut actions, &mut warnings)?;
 
+    // 4b. Descubrimiento WSDD2 para redes Windows si está instalado y aún sin override.
+    let wsdd2_installed =
+        Path::new("/usr/bin/wsdd2").is_file() || Path::new("/usr/sbin/wsdd2").is_file();
+    if wsdd2_installed && Path::new("/etc/samba/smb.conf").is_file() {
+        let smb_raw = std::fs::read_to_string("/etc/samba/smb.conf").unwrap_or_default();
+        let parsed_smb = crate::parsers::smb::parse_smb_conf(&smb_raw);
+        let netbios = parsed_smb
+            .netbios_name
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "SRV-NAS".to_string());
+        let workgroup = parsed_smb
+            .workgroup
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "TEAM-JOFRATO".to_string());
+        let expected_override = crate::deploy::samba::wsdd2_override_content(&netbios, &workgroup);
+        let current_override =
+            std::fs::read_to_string("/etc/systemd/system/wsdd2.service.d/override.conf")
+                .unwrap_or_default();
+        if current_override != expected_override {
+            match crate::deploy::samba::configure_wsdd2(runner, &netbios, &workgroup) {
+                Ok(_) => actions.push("configuración de wsdd2 sincronizada".into()),
+                Err(err) => warnings.push(format!("no se pudo sincronizar wsdd2: {err}")),
+            }
+        }
+    }
+
     // 5. Endurecimiento SSH (solo si se solicita explícitamente y hay llaves públicas válidas).
     if options.harden_ssh && !options.safe_only && Path::new("/etc/ssh/sshd_config.d").is_dir() {
         if !has_any_ssh_authorized_key() {
@@ -512,7 +539,9 @@ pub fn harden(runner: &Runner, options: &HardenOptions) -> NasResult<HardenRepor
     }
 
     // 6. Inicialización opcional de AIDE bajo demanda.
-    if options.init_aide && !Path::new("/var/lib/aide/aide.db").is_file() {
+    let aide_db_exists = Path::new("/var/lib/aide/aide.db").is_file()
+        || Path::new("/var/lib/aide/aide.db.gz").is_file();
+    if options.init_aide && !aide_db_exists {
         let out = runner.run(&spec_with_sudo(
             CommandSpec::new("aideinit")
                 .args(["-y", "-f"])
@@ -520,6 +549,29 @@ pub fn harden(runner: &Runner, options: &HardenOptions) -> NasResult<HardenRepor
             options.sudo,
         ));
         if out.is_ok_and(|o| o.is_success()) {
+            for (src_db, dst_db) in [
+                ("/var/lib/aide/aide.db.new", "/var/lib/aide/aide.db"),
+                ("/var/lib/aide/aide.db.new.gz", "/var/lib/aide/aide.db.gz"),
+            ] {
+                let src = Path::new(src_db);
+                let dst = Path::new(dst_db);
+                if src.is_file() && !dst.is_file() {
+                    let copied = runner.run(&spec_with_sudo(
+                        CommandSpec::new("cp")
+                            .args(["-f", src_db, dst_db])
+                            .timeout(Duration::from_secs(60)),
+                        options.sudo,
+                    ));
+                    if copied.is_ok_and(|o| o.is_success()) {
+                        let _ = runner.run(&spec_with_sudo(
+                            CommandSpec::new("chmod")
+                                .args(["0600", dst_db])
+                                .timeout(Duration::from_secs(10)),
+                            options.sudo,
+                        ));
+                    }
+                }
+            }
             actions.push("base inicial de AIDE generada".into());
         } else {
             warnings.push("no se pudo inicializar la base de AIDE automáticamente".into());
