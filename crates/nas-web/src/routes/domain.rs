@@ -110,21 +110,18 @@ pub async fn domain_join(
     let domain_user = body.user.clone();
 
     let ip = super::common::extract_client_ip(&headers);
-    if super::common::is_rate_limited_db(&state, format!("domain_auth:{ip}:{user}"), 300, 5).await {
-        audit_ip(
-            &state,
-            &headers,
-            &user,
-            "domain_join",
-            &body.domain,
-            "DENIED",
-            "rate_limit",
-        )
-        .await;
-        return super::common::rate_limited_response(
-            300,
-            "demasiados intentos; espera unos minutos antes de reintentar",
-        );
+    if let Some(resp) = super::common::enforce_rate_limit(
+        &state,
+        &headers,
+        format!("domain_auth:{ip}:{user}"),
+        300,
+        5,
+        (&user, "domain_join", &body.domain),
+        "demasiados intentos; espera unos minutos antes de reintentar",
+    )
+    .await
+    {
+        return resp;
     }
     let password = body.password.clone();
     let ou = body.ou.clone();
@@ -204,21 +201,18 @@ pub async fn domain_leave(
     let leave_pass = leave_body.password;
 
     let ip = super::common::extract_client_ip(&headers);
-    if super::common::is_rate_limited_db(&state, format!("domain_auth:{ip}:{user}"), 300, 5).await {
-        audit_ip(
-            &state,
-            &headers,
-            &user,
-            "domain_leave",
-            "domain",
-            "DENIED",
-            "rate_limit",
-        )
-        .await;
-        return super::common::rate_limited_response(
-            300,
-            "demasiados intentos; espera unos minutos antes de reintentar",
-        );
+    if let Some(resp) = super::common::enforce_rate_limit(
+        &state,
+        &headers,
+        format!("domain_auth:{ip}:{user}"),
+        300,
+        5,
+        (&user, "domain_leave", "domain"),
+        "demasiados intentos; espera unos minutos antes de reintentar",
+    )
+    .await
+    {
+        return resp;
     }
 
     let outcome = state
