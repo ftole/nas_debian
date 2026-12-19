@@ -602,7 +602,11 @@ function pollBtrfsScrubProgress() {
 
   let inFlight = false;
   const step = async () => {
-    if (document.hidden || AppState.activeView !== 'storage') {
+    if (AppState.activeView !== 'storage') {
+      _scrubPollTimer = null;
+      return;
+    }
+    if (document.hidden) {
       _scrubPollTimer = setTimeout(step, 5000);
       return;
     }
