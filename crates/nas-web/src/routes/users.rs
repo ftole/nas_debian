@@ -356,6 +356,7 @@ pub async fn user_create(
                     ));
                 }
             }
+            crate::legacy::invalidate_dashboard_counts_cache();
             audit_ip(
                 &state,
                 &headers,
@@ -369,6 +370,7 @@ pub async fn user_create(
             axum::Json(ApiResponse::<serde_json::Value>::ok_empty("Usuario creado")).into_response()
         }
         Err(error) => {
+            crate::legacy::invalidate_dashboard_counts_cache();
             audit_ip(
                 &state,
                 &headers,
@@ -693,6 +695,7 @@ pub async fn user_delete(
                     "cuenta eliminada del sistema, pero falló SQLite: {err}"
                 ));
             }
+            crate::legacy::invalidate_dashboard_counts_cache();
             audit_ip(
                 &state,
                 &headers,
@@ -709,6 +712,7 @@ pub async fn user_delete(
             .into_response()
         }
         Err(error) => {
+            crate::legacy::invalidate_dashboard_counts_cache();
             audit_ip(
                 &state,
                 &headers,
