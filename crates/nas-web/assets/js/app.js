@@ -182,6 +182,9 @@ function switchView(viewName, updateHash = true) {
   if (viewName !== 'terminal') {
     stopTerminalPolling();
   }
+  if (viewName !== 'networking' && typeof stopNetworkingPolling === 'function') {
+    stopNetworkingPolling();
+  }
   switch (viewName) {
     case 'dashboard':
       refreshDashboardMetrics();
