@@ -277,4 +277,26 @@ async function resizeTerminal(cols, rows) {
   }
 }
 
+async function loadTerminal() {
+  const input = document.getElementById('terminal-input');
+  startTerminalSession();
+
+  if (!AppState.terminal.history || AppState.terminal.history.length === 0) {
+    try {
+      const res = await apiFetch('/api/terminal/history?limit=50', { silentToast: true });
+      const items = res.data ?? [];
+      if (Array.isArray(items) && items.length > 0) {
+        AppState.terminal.history = items.map(h => h.command).reverse();
+        AppState.terminal.historyIndex = AppState.terminal.history.length;
+      }
+    } catch (e) {
+      // Tolerante
+    }
+  }
+
+  if (input) {
+    setTimeout(() => input.focus(), 80);
+  }
+}
+
 // ==============================================================================
