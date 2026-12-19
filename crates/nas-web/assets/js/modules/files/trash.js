@@ -614,26 +614,3 @@ async function confirmEmptyTrash() {
   }
 }
 
-function loadScriptLazy(src) {
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${src}"]`);
-    if (existing) {
-      if (existing.dataset.loaded === 'true') {
-        return resolve();
-      }
-      existing.addEventListener('load', () => resolve());
-      existing.addEventListener('error', () => reject(new Error(`Error al cargar librería local: ${src}`)));
-      return;
-    }
-    const s = document.createElement('script');
-    s.src = src;
-    s.async = true;
-    s.onload = () => {
-      s.dataset.loaded = 'true';
-      resolve();
-    };
-    s.onerror = () => reject(new Error(`Error al cargar librería local: ${src}`));
-    document.head.appendChild(s);
-  });
-}
-
