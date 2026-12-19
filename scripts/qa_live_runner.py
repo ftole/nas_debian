@@ -468,23 +468,25 @@ def run_qa_live():
             results["terminal_pty"] = {"status": "FAILED", "error": str(e)}
 
         # ----------------------------------------------------------------------
-        # PASO 6: Diagnóstico en Vivo
+        # PASO 6: Servicios y Redes (diagnóstico en Redes + salud en Servicios)
         # ----------------------------------------------------------------------
-        log_step("Paso 6: Diagnóstico", "Ejecución de prueba de conectividad Ping en vivo")
+        log_step("Paso 6: Servicios y Redes", "Verificación de Servicios y diagnóstico Ping en Redes")
         try:
             page.click(".sidebar-nav [data-view='services']")
             page.wait_for_selector("#view-services.active", timeout=10000)
             log_substep("OK", "Vista 'Servicios y Salud' cargada")
-            time.sleep(1.0)
+            time.sleep(0.8)
 
-            # Botón prueba ping
-            page.click("#btn-diag-ping")
-            log_substep("WAIT", "Prueba de Ping ejecutándose...")
+            page.click(".sidebar-nav [data-view='networking']")
+            page.wait_for_selector("#view-networking.active", timeout=10000)
+            page.click("#net-tab-btn-tools")
+            page.click("#btn-net-probe-run")
+            log_substep("WAIT", "Prueba de conectividad ejecutándose...")
 
-            page.wait_for_selector("#diag-test-result:has-text('[')", timeout=20000)
-            diag_text = page.inner_text("#diag-test-result").strip()
+            page.wait_for_selector("#modal-network-probe.is-open #net-probe-modal-result", timeout=20000)
+            diag_text = page.inner_text("#net-probe-modal-result").strip()
             log_substep("OK", f"Resultado del diagnóstico en pantalla: {diag_text}")
-            time.sleep(2.5)
+            time.sleep(1.5)
 
             results["diagnostics"] = {
                 "status": "SUCCESS",
