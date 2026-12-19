@@ -104,7 +104,8 @@ async fn install_backup(
             let cache_id = id.clone();
             let _ = state
                 .run_system_blocking(move || {
-                    crate::legacy::invalidate_task_storage_cache(&cache_id)
+                    crate::legacy::invalidate_task_storage_cache(&cache_id);
+                    crate::legacy::invalidate_dashboard_counts_cache();
                 })
                 .await;
             audit_ip(&state, &headers, &actor, actor_action, &id, "SUCCESS", "").await;
@@ -381,7 +382,8 @@ pub async fn backup_delete(
             let cache_id = body.id.clone();
             let _ = state
                 .run_system_blocking(move || {
-                    crate::legacy::invalidate_task_storage_cache(&cache_id)
+                    crate::legacy::invalidate_task_storage_cache(&cache_id);
+                    crate::legacy::invalidate_dashboard_counts_cache();
                 })
                 .await;
             audit_ip(
@@ -427,22 +429,18 @@ pub async fn backup_test(
     }
     let actor = admin.user().username().to_string();
     let ip = super::common::extract_client_ip(&headers);
-    if super::common::is_rate_limited_db(&state, format!("backup_test:{ip}:{actor}"), 60, 10).await
+    if let Some(resp) = super::common::enforce_rate_limit(
+        &state,
+        &headers,
+        format!("backup_test:{ip}:{actor}"),
+        60,
+        10,
+        (&actor, "backup_test", &body.ip),
+        "demasiadas pruebas de conexión; espera un minuto",
+    )
+    .await
     {
-        audit_ip(
-            &state,
-            &headers,
-            &actor,
-            "backup_test",
-            &body.ip,
-            "DENIED",
-            "rate_limit",
-        )
-        .await;
-        return super::common::rate_limited_response(
-            60,
-            "demasiadas pruebas de conexión; espera un minuto",
-        );
+        return resp;
     }
 
     let proto = body.proto.clone();
