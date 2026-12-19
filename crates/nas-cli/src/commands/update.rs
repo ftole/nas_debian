@@ -657,13 +657,13 @@ fn update_apply(options: UpdateApplyOptions<'_>, json: bool) -> NasResult<ExitCo
     if !nas_bin.is_file() {
         let _ = nas_engine::backup_dedup::repair_runners(&runner, Path::new("/usr/local/bin"));
     }
+    let mut post_warnings = Vec::new();
     for step in &post_steps {
         let timeout_secs = post_update_step_timeout_secs(step);
         if let Err(err) = run_step(&runner, step, sudo, timeout_secs) {
-            eprintln!(
-                "aviso: paso post-actualización ({}) falló: {err}",
-                step.join(" ")
-            );
+            let msg = format!("paso post-actualización ({}) falló: {err}", step.join(" "));
+            eprintln!("aviso: {msg}");
+            post_warnings.push(msg);
         }
     }
     let dedup_marker =
@@ -703,8 +703,13 @@ fn update_apply(options: UpdateApplyOptions<'_>, json: bool) -> NasResult<ExitCo
                 "version": manifest.version,
                 "release_dir": plan.release_dir,
                 "rollback_available": !plan.rollback.is_empty(),
+                "warnings": post_warnings,
             }),
-            "Actualización aplicada",
+            if post_warnings.is_empty() {
+                "Actualización aplicada"
+            } else {
+                "Actualización aplicada con advertencias post-actualización"
+            },
         ))?;
     } else {
         println!("Actualización aplicada: {}", manifest.version);
@@ -717,6 +722,9 @@ fn update_apply(options: UpdateApplyOptions<'_>, json: bool) -> NasResult<ExitCo
                 "disponible"
             }
         );
+        for w in &post_warnings {
+            println!("Aviso: {w}");
+        }
     }
 
     Ok(ExitCode::SUCCESS)
