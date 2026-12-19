@@ -232,6 +232,7 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(routes::healthz))
         .route("/css/app.css", get(routes::css))
         .route("/css/login.css", get(routes::login_css))
+        .route("/js/bundle.js", get(routes::bundle_js))
         .route("/js/app.js", get(routes::app_js))
         .route("/js/lib/api.js", get(routes::lib_api_js))
         .route("/js/lib/modal.js", get(routes::lib_modal_js))
