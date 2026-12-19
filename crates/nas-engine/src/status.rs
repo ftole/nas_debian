@@ -1,6 +1,7 @@
 //! Métricas del sistema (equivalente Rust de `getSystemMetrics` del panel PHP).
 
 use std::path::Path;
+use std::sync::OnceLock;
 
 use chrono::{Local, Offset};
 use nas_exec::{CommandSpec, Runner};
@@ -86,6 +87,36 @@ fn read_trimmed(path: &str) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
+fn static_hardware_info(runner: &Runner) -> &'static (String, String, usize) {
+    static INFO: OnceLock<(String, String, usize)> = OnceLock::new();
+    INFO.get_or_init(|| {
+        let kernel = read_trimmed("/proc/sys/kernel/osrelease").unwrap_or_else(|| {
+            runner
+                .run(&CommandSpec::new("uname").arg("-r"))
+                .map(|out| out.stdout)
+                .unwrap_or_else(|_| "N/D".to_string())
+        });
+        let (cpu_model, cores) = std::fs::read_to_string("/proc/cpuinfo")
+            .ok()
+            .map(|raw| {
+                let model = raw
+                    .lines()
+                    .find(|line| line.starts_with("model name"))
+                    .and_then(|line| line.split_once(':'))
+                    .map(|(_, value)| value.trim().to_string())
+                    .unwrap_or_else(|| "x86_64".to_string());
+                let count = raw
+                    .lines()
+                    .filter(|line| line.starts_with("processor"))
+                    .count()
+                    .max(1);
+                (model, count)
+            })
+            .unwrap_or_else(|| ("x86_64".to_string(), 1));
+        (kernel, cpu_model, cores)
+    })
+}
+
 fn collect_linux(runner: &Runner) -> SystemMetrics {
     let now = Local::now();
     let offset = i64::from(now.offset().fix().local_minus_utc());
@@ -101,30 +132,10 @@ fn collect_linux(runner: &Runner) -> SystemMetrics {
         .map(format_uptime)
         .unwrap_or_else(|| "N/D".to_string());
 
-    let kernel = read_trimmed("/proc/sys/kernel/osrelease").unwrap_or_else(|| {
-        runner
-            .run(&CommandSpec::new("uname").arg("-r"))
-            .map(|out| out.stdout)
-            .unwrap_or_else(|_| "N/D".to_string())
-    });
-
-    let (cpu_model, cores) = std::fs::read_to_string("/proc/cpuinfo")
-        .ok()
-        .map(|raw| {
-            let model = raw
-                .lines()
-                .find(|line| line.starts_with("model name"))
-                .and_then(|line| line.split_once(':'))
-                .map(|(_, value)| value.trim().to_string())
-                .unwrap_or_else(|| "x86_64".to_string());
-            let count = raw
-                .lines()
-                .filter(|line| line.starts_with("processor"))
-                .count()
-                .max(1);
-            (model, count)
-        })
-        .unwrap_or_else(|| ("x86_64".to_string(), 1));
+    let (kernel, cpu_model, cores) = static_hardware_info(runner);
+    let kernel = kernel.clone();
+    let cpu_model = cpu_model.clone();
+    let cores = *cores;
 
     let (ram_total_gb, ram_used_gb) = read_memory();
     let ram_usage_pct = if ram_total_gb > 0.0 {
