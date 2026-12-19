@@ -132,6 +132,7 @@ pub async fn share_create(
 
     match outcome {
         Ok(()) => {
+            crate::legacy::invalidate_dashboard_counts_cache();
             audit_ip(
                 &state,
                 &headers,
@@ -206,6 +207,7 @@ pub async fn share_update(
 
     match outcome {
         Ok(()) => {
+            crate::legacy::invalidate_dashboard_counts_cache();
             audit_ip(
                 &state,
                 &headers,
@@ -266,6 +268,7 @@ pub async fn share_delete(
 
     match outcome {
         Ok(()) => {
+            crate::legacy::invalidate_dashboard_counts_cache();
             audit_ip(
                 &state,
                 &headers,
