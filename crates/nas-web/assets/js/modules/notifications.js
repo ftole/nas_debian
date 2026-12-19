@@ -325,8 +325,12 @@ function mergedNotifications() {
 }
 
 function formatNotifTime(ts) {
-  if (!ts) return new Date().toLocaleTimeString();
-  const ms = Number(ts) > 1e12 ? Number(ts) : Number(ts) * 1000;
+  const ms = ts
+    ? (Number(ts) > 1e12 ? Number(ts) : Number(ts) * 1000)
+    : Date.now() + (_serverClock?.timeDiffMs || 0);
+  if (typeof formatServerTimeMs === 'function') {
+    return formatServerTimeMs(ms, true);
+  }
   return new Date(ms).toLocaleTimeString();
 }
 
@@ -509,7 +513,7 @@ function addSystemNotification(item) {
     title: item.title || 'Aviso del sistema',
     message: item.message || '',
     view: item.view || '',
-    time: item.time || new Date().toLocaleTimeString(),
+    time: item.time || formatNotifTime(),
     acked: false,
     sticky: Boolean(item.sticky),
   };
