@@ -81,10 +81,33 @@ async function loadLogs() {
 
 function formatLogTimestamp(value) {
   if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
+  const raw = String(value).trim();
+  const naiveMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})$/);
+  if (naiveMatch) {
+    const [, y, m, d, hh, mm, ss] = naiveMatch;
+    const utcWall = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss)));
+    try {
+      return new Intl.DateTimeFormat('es-MX', {
+        timeZone: 'UTC',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }).format(utcWall);
+    } catch (e) {
+      return raw;
+    }
+  }
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
   try {
     return new Intl.DateTimeFormat('es-MX', {
+      ...(typeof isValidIanaTimezone === 'function' && isValidIanaTimezone(_serverClock?.tzIana)
+        ? { timeZone: _serverClock.tzIana }
+        : {}),
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -94,7 +117,7 @@ function formatLogTimestamp(value) {
       hour12: false,
     }).format(date);
   } catch (e) {
-    return value;
+    return raw;
   }
 }
 
