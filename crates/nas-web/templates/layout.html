@@ -828,15 +828,22 @@
 
       <!-- 4. REDES (NETWORKING) -->
       <section id="view-networking" class="view-section %%active_networking%%">
-        
         <div class="page-head">
           <div>
-            <h2><svg class="icon" style="color:var(--accent-primary);"><use href="#icon-network"></use></svg> Configuración y visibilidad de red</h2>
-            <p>Interfaces, protocolos SMB 3.1.1, descubrimiento WSDD2 / LLMNR y puertos expuestos</p>
+            <h2><svg class="icon" style="color:var(--accent-primary);"><use href="#icon-network"></use></svg> Red y Conectividad del Servidor</h2>
+            <p>Velocidad en tiempo real, tarjetas de red, reglas del cortafuegos y pruebas de conexión</p>
           </div>
           <div class="page-head-actions">
+            <span class="badge badge-ok" id="net-live-pill" style="font-size:11px;">En vivo</span>
             <span class="text-muted" id="net-updated" style="font-size:12px; align-self:center;">
               Sin verificar
+            </span>
+            <span id="net-health-badge">
+              <!--IF:net_health_ok-->
+                <span class="badge badge-ok">Red saludable</span>
+              <!--ELSE-->
+                <span class="badge badge-warn">Revisar servicios</span>
+              <!--ENDIF-->
             </span>
             <button type="button" class="btn btn-secondary" onclick="loadNetworking(true)">
               <svg class="icon"><use href="#icon-refresh"></use></svg> Actualizar
@@ -844,91 +851,289 @@
           </div>
         </div>
 
-        <div class="panel-card">
-          <div class="panel-card-head">
-            <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-server"></use></svg> Identidad y protocolos</h3>
-            <span id="net-health-badge">
-              <!--IF:net_health_ok-->
-                <span class="badge badge-ok">Servicios de red activos</span>
-              <!--ELSE-->
-                <span class="badge badge-warn">Revisar servicios de red</span>
-              <!--ENDIF-->
-            </span>
+        <div id="net-pending-banner" class="alert-box alert-box-warning" style="display:none; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:18px;">
+          <div>
+            <strong>Cambio de red pendiente de confirmación:</strong>
+            <span id="net-pending-summary"></span>
+            <span class="badge badge-warn" id="net-pending-countdown" style="margin-left:6px;">90s</span>
           </div>
-          <div class="panel-card-body" id="net-panel-body" aria-live="polite">
-            <dl class="info-list">
-              <div class="info-row">
-                <dt class="info-label">Nombre NetBIOS:</dt>
-                <dd class="info-val" id="net-netbios">%%hostname%%</dd>
+          <!--IF:is_admin-->
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-net-confirm-pending" onclick="confirmNetworkPending()">Confirmar conectividad</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-net-rollback-pending" onclick="rollbackNetworkPending()">Revertir ahora</button>
+          </div>
+          <!--ENDIF-->
+        </div>
+
+        <!-- Pestañas de Navegación Networking -->
+        <div style="display:flex; gap:8px; margin-bottom:18px; flex-wrap:wrap; border-bottom:1px solid var(--border-color); padding-bottom:12px;">
+          <button type="button" class="chip-btn active" id="net-tab-btn-summary" onclick="switchNetworkingTab('summary')">
+            <svg class="icon icon-sm"><use href="#icon-dashboard"></use></svg> Resumen y Tráfico en vivo
+          </button>
+          <button type="button" class="chip-btn" id="net-tab-btn-interfaces" onclick="switchNetworkingTab('interfaces')">
+            <svg class="icon icon-sm"><use href="#icon-server"></use></svg> Interfaces de red
+          </button>
+          <button type="button" class="chip-btn" id="net-tab-btn-firewall" onclick="switchNetworkingTab('firewall')">
+            <svg class="icon icon-sm"><use href="#icon-shield"></use></svg> Cortafuegos y Puertos
+          </button>
+          <button type="button" class="chip-btn" id="net-tab-btn-tools" onclick="switchNetworkingTab('tools')">
+            <svg class="icon icon-sm"><use href="#icon-wrench"></use></svg> Diagnóstico, Equipos y Ajustes
+          </button>
+        </div>
+
+        <!-- Panel 1: Resumen y Gráfica de Tráfico en Vivo -->
+        <div id="net-panel-summary">
+          <div class="panel-card" style="margin-bottom:20px;">
+            <div class="panel-card-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <div>
+                <h3 style="margin:0;"><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-network"></use></svg> Velocidad de entrada y salida en tiempo real</h3>
+                <div class="text-muted" style="font-size:12px;">Mide qué tan rápido entran y salen archivos por la tarjeta principal (<span id="net-chart-iface">eno1</span>) mientras esta vista está abierta.</div>
               </div>
-              <div class="info-row">
-                <dt class="info-label">Workgroup:</dt>
-                <dd class="info-val" id="net-workgroup">%%workgroup%%</dd>
+              <div class="net-traffic-stats">
+                <span class="net-rate-pill"><span class="net-rate-dot" style="background:#3b82f6;"></span> Entrada: <strong id="net-rx-rate">0 KB/s</strong></span>
+                <span class="net-rate-pill"><span class="net-rate-dot" style="background:#10b981;"></span> Salida: <strong id="net-tx-rate">0 KB/s</strong></span>
               </div>
-              <div class="info-row">
-                <dt class="info-label">Interfaces:</dt>
-                <dd class="info-val" id="net-interfaces">
-                  <div class="net-iface"><span class="text-muted">Consultando interfaces de red...</span></div>
-                </dd>
+            </div>
+            <div class="panel-card-body">
+              <div class="net-chart-wrap">
+                <canvas id="net-traffic-canvas" height="190"></canvas>
               </div>
-              <div class="info-row">
-                <dt class="info-label">Puerta de enlace:</dt>
-                <dd class="info-val" id="net-gateway">
-                  <code>N/D</code>
-                </dd>
-              </div>
-              <div class="info-row">
-                <dt class="info-label">Servidores DNS:</dt>
-                <dd class="info-val" id="net-dns"><span class="text-muted">N/D</span></dd>
-              </div>
-              <div class="info-row">
-                <dt class="info-label">Protocolo SMB:</dt>
-                <dd class="info-val" id="net-smb">
-                  <span class="text-muted">Consultando SMB...</span>
-                </dd>
-              </div>
-              <div class="info-row">
-                <dt class="info-label">NetBIOS / LLMNR:</dt>
-                <dd class="info-val" id="net-nmbd">
-                  <span class="badge badge-gray">nmbd N/D</span>
-                </dd>
-              </div>
-              <div class="info-row">
-                <dt class="info-label">Descubrimiento WSD:</dt>
-                <dd class="info-val" id="net-wsd">
-                  <span class="badge badge-gray">wsdd2 N/D</span>
-                </dd>
-              </div>
-              <div class="info-row">
-                <dt class="info-label">Cortafuegos UFW:</dt>
-                <dd class="info-val" id="net-firewall">
-                  <span class="badge badge-gray">N/D</span>
-                </dd>
-              </div>
-              <div class="info-row">
-                <dt class="info-label">Sesiones SMB:</dt>
-                <dd class="info-val" id="net-sessions"><span class="text-muted">Consultando...</span></dd>
-              </div>
-              <div class="info-row">
-                <dt class="info-label">Ruta de Red Windows:</dt>
-                <dd class="info-val" id="net-info-path">
-                  <code>\\%%hostname%%</code> o <code>\\%%server_ip%%</code>
-                  <button type="button" class="btn btn-secondary btn-sm" title="Copiar ruta UNC" style="margin-left:6px;" onclick="copyNetUnc('%%hostname%%')">
-                    <svg class="icon icon-sm"><use href="#icon-copy"></use></svg>
-                  </button>
-                </dd>
-              </div>
-            </dl>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-card-head">
+              <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-server"></use></svg> Cómo se identifica y conecta este servidor</h3>
+            </div>
+            <div class="panel-card-body" id="net-panel-body" aria-live="polite">
+              <dl class="info-list">
+                <div class="info-row">
+                  <dt class="info-label">Nombre visible en la red:</dt>
+                  <dd class="info-val" id="net-netbios">%%hostname%%</dd>
+                </div>
+                <div class="info-row">
+                  <dt class="info-label">Grupo de trabajo Windows:</dt>
+                  <dd class="info-val">
+                    <span id="net-workgroup">%%workgroup%%</span>
+<!--IF:is_admin-->
+                    <button type="button" class="btn btn-secondary btn-xs" id="btn-net-open-workgroup" style="font-size:11px; padding:2px 8px;" onclick="openNetworkWorkgroupModal()">Modificar</button>
+<!--ENDIF-->
+                  </dd>
+                </div>
+                <div class="info-row">
+                  <dt class="info-label">Cómo abrir carpetas desde Windows:</dt>
+                  <dd class="info-val" id="net-info-path">
+                    <code>\\%%hostname%%</code> o <code>\\%%server_ip%%</code>
+                    <button type="button" class="btn btn-secondary btn-sm" title="Copiar ruta UNC" style="margin-left:6px;" onclick="copyNetUnc('%%hostname%%')">
+                      <svg class="icon icon-sm"><use href="#icon-copy"></use></svg>
+                    </button>
+                  </dd>
+                </div>
+                <div class="info-row">
+                  <dt class="info-label">Router principal (Puerta de enlace):</dt>
+                  <dd class="info-val" id="net-gateway"><code>N/D</code></dd>
+                </div>
+                <div class="info-row">
+                  <dt class="info-label">Servidores DNS (traducen nombres a IP):</dt>
+                  <dd class="info-val">
+                    <span id="net-dns"><span class="text-muted">N/D</span></span>
+<!--IF:is_admin-->
+                    <button type="button" class="btn btn-secondary btn-xs" id="btn-net-open-dns" style="font-size:11px; padding:2px 8px;" onclick="openNetworkDnsModal()">Modificar</button>
+<!--ENDIF-->
+                  </dd>
+                </div>
+                <div class="info-row">
+                  <dt class="info-label">Seguridad al compartir archivos (Samba):</dt>
+                  <dd class="info-val" id="net-smb"><span class="text-muted">Consultando...</span></dd>
+                </div>
+                <div class="info-row">
+                  <dt class="info-label">Descubrimiento automático en Windows:</dt>
+                  <dd class="info-val">
+                    <span id="net-nmbd"><span class="badge badge-gray">nmbd N/D</span></span>
+                    <span id="net-wsd"><span class="badge badge-gray">wsdd2 N/D</span></span>
+                  </dd>
+                </div>
+                <div class="info-row">
+                  <dt class="info-label">Protección del cortafuegos:</dt>
+                  <dd class="info-val" id="net-firewall"><span class="badge badge-gray">Consultando...</span></dd>
+                </div>
+                <div class="info-row">
+                  <dt class="info-label">Personas usando archivos ahora:</dt>
+                  <dd class="info-val" id="net-sessions"><span class="text-muted">Consultando...</span></dd>
+                </div>
+              </dl>
+            </div>
           </div>
         </div>
 
-        <div class="panel-card" style="margin-top:20px;">
-          <div class="panel-card-head">
-            <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-services"></use></svg> Puertos en escucha</h3>
-            <span class="badge badge-gray" id="net-ports-count">0 puerto(s)</span>
+        <!-- Panel 2: Interfaces de Red -->
+        <div id="net-panel-interfaces" style="display:none;">
+          <div class="panel-card">
+            <div class="panel-card-head">
+              <div>
+                <h3 style="margin:0;"><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-server"></use></svg> Tarjetas de red físicas</h3>
+                <div class="text-muted" style="font-size:12px;">Estado del cable, dirección IP asignada, datos transferidos acumulados y configuración segura de IP con reversión automática.</div>
+              </div>
+            </div>
+            <div class="panel-card-body" id="net-interfaces">
+              <div class="net-iface"><span class="text-muted">Consultando tarjetas de red...</span></div>
+            </div>
           </div>
-          <div class="panel-card-body" id="net-ports-body" aria-live="polite">
-            <div class="net-port-list"><span class="net-port-chip text-muted">Consultando puertos en escucha...</span></div>
+        </div>
+
+        <!-- Panel 3: Cortafuegos y Puertos -->
+        <div id="net-panel-firewall" style="display:none;">
+          <div class="panel-card" style="margin-bottom:20px;">
+            <div class="panel-card-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <div>
+                <h3 style="margin:0;"><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-shield"></use></svg> Reglas del Cortafuegos (Firewall UFW)</h3>
+                <div class="text-muted" style="font-size:12px;">Controla qué puertos pueden recibir conexiones y documenta para qué sirve cada uno. Los accesos vitales están protegidos con candado.</div>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <span class="badge badge-gray" id="net-fw-rules-badge">Consultando...</span>
+<!--IF:is_admin-->
+                <button type="button" class="btn btn-primary btn-sm" id="btn-net-open-port" onclick="openFirewallPortModal()">
+                  <svg class="icon icon-sm"><use href="#icon-plus"></use></svg> Abrir puerto
+                </button>
+<!--ENDIF-->
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="nas-table">
+                <thead>
+                  <tr>
+                    <th>Puerto / Protocolo</th>
+                    <th>Estado</th>
+                    <th>Origen permitido</th>
+                    <th>Función / Comentario</th>
+                    <th style="width:120px; text-align:right;">Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="net-fw-rules-body">
+                  <tr><td colspan="5" style="text-align:center;">Cargando reglas del cortafuegos...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-card-head">
+              <div>
+                <h3 style="margin:0;"><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-services"></use></svg> Puertos escuchando en este momento</h3>
+                <div class="text-muted" style="font-size:12px;">Servicios del sistema que aceptan conexiones ahora y su explicación funcional.</div>
+              </div>
+              <span class="badge badge-gray" id="net-ports-count">0 puerto(s)</span>
+            </div>
+            <div class="table-responsive">
+              <table class="nas-table">
+                <thead>
+                  <tr>
+                    <th>Puerto / Protocolo</th>
+                    <th>Programa</th>
+                    <th>¿Para qué sirve?</th>
+                  </tr>
+                </thead>
+                <tbody id="net-ports-body">
+                  <tr><td colspan="3" style="text-align:center;">Consultando puertos activos...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 4: Diagnóstico, Equipos Conectados y Ajustes Seguros -->
+        <div id="net-panel-tools" style="display:none;">
+          <div class="card-grid-2">
+            <!-- Diagnóstico activo, vecinos y clientes conectados -->
+            <div class="panel-card">
+              <div class="panel-card-head">
+                <div>
+                  <h3 style="margin:0;"><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-network"></use></svg> Pruebas de conexión y equipos</h3>
+                  <div class="text-muted" style="font-size:12px;">Verifica si el servidor alcanza otro equipo o si el DNS traduce nombres correctamente.</div>
+                </div>
+                <span class="badge badge-gray" id="net-conns-count">0 activos</span>
+              </div>
+              <div class="panel-card-body" style="display:flex; flex-direction:column; gap:14px;">
+                <form onsubmit="runNetworkProbe(event)" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                  <select id="net-probe-kind" class="form-control" style="width:auto; min-width:155px;">
+                    <option value="ping">Probar alcance (Ping)</option>
+                    <option value="dns">Comprobar DNS</option>
+                  </select>
+                  <input type="text" id="net-probe-target" class="form-control" style="flex:1; min-width:160px;" placeholder="IP o nombre (ej. 10.10.1.1)">
+                  <button type="submit" class="btn btn-primary btn-sm" id="btn-net-probe">Probar ahora</button>
+                </form>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-xs" style="font-size:11px; padding:3px 8px;" onclick="quickProbeGateway()">Probar Router</button>
+                  <button type="button" class="btn btn-secondary btn-xs" style="font-size:11px; padding:3px 8px;" onclick="quickProbeDns()">Probar DNS</button>
+                </div>
+                <div>
+                  <div style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:6px;">Equipos conectados ahora al servidor</div>
+                  <div class="table-responsive">
+                    <table class="nas-table">
+                      <thead>
+                        <tr>
+                          <th>IP del equipo</th>
+                          <th>Uso</th>
+                          <th style="width:95px; text-align:right;">Detalle</th>
+                        </tr>
+                      </thead>
+                      <tbody id="net-active-conns-body">
+                        <tr><td colspan="3" style="text-align:center;" class="text-muted">Consultando equipos conectados...</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div>
+                  <div style="font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:6px;">Otros dispositivos vistos recientemente en tu red</div>
+                  <div class="table-responsive">
+                    <table class="nas-table">
+                      <thead>
+                        <tr>
+                          <th>Dirección IP</th>
+                          <th>MAC</th>
+                          <th style="width:95px; text-align:right;">Detalle</th>
+                        </tr>
+                      </thead>
+                      <tbody id="net-neighbors-body">
+                        <tr><td colspan="3" style="text-align:center;"><div class="net-port-list"><span class="net-port-chip text-muted">Consultando dispositivos cercanos...</span></div></td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Gestión segura de red -->
+            <div class="panel-card">
+              <div class="panel-card-head">
+                <div>
+                  <h3 style="margin:0;"><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-lock"></use></svg> Ajustes seguros de red</h3>
+                  <div class="text-muted" style="font-size:12px;">Modifica parámetros no destructivos sin riesgo de perder el acceso al servidor.</div>
+                </div>
+                <span class="badge badge-ok">Protegido</span>
+              </div>
+              <div class="panel-card-body" style="display:flex; flex-direction:column; gap:14px;">
+<!--IF:is_admin-->
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-net-tools-dns" onclick="openNetworkDnsModal()">Modificar servidores DNS</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-net-tools-workgroup" onclick="openNetworkWorkgroupModal()">Modificar grupo de trabajo</button>
+                </div>
+                <small id="net-ad-lock-note" class="text-muted" style="font-size:11px; display:none;">Grupo de trabajo bloqueado automáticamente: este equipo pertenece a Active Directory.</small>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-secondary btn-sm" data-net-svc="wsdd2" onclick="controlNetworkDiscovery('wsdd2', 'restart')">Reiniciar visibilidad Windows (WSDD2)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-net-svc="nmbd" onclick="controlNetworkDiscovery('nmbd', 'restart')">Reiniciar nombres NetBIOS (NMBD)</button>
+                </div>
+<!--ELSE-->
+                <p class="text-muted" style="font-size:12.5px; margin:0;">Solo los administradores pueden cambiar DNS, grupo de trabajo o tarjetas de red.</p>
+<!--ENDIF-->
+                <div style="border-top:1px solid var(--border-color); padding-top:10px;">
+                  <div style="font-size:11.5px; font-weight:600; color:var(--text-secondary); margin-bottom:4px;">Protecciones activas (no modificables para evitar cortes):</div>
+                  <ul id="net-protected-list" style="margin:0; padding-left:18px; font-size:11.5px; color:var(--text-muted); line-height:1.5;">
+                    <li>Consola SSH, cortafuegos anti-bloqueo y portal web</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -984,26 +1189,6 @@
             <div class="kpi-sub">
               <span>Sintaxis testparm sin errores</span>
             </div>
-          </div>
-        </div>
-
-        <!-- Barra de Pruebas Diagnósticas Rápidas -->
-        <div class="panel-card" style="margin-bottom:20px;">
-          <div class="panel-card-head" style="display:flex; justify-content:space-between; align-items:center;">
-            <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-wrench"></use></svg> Pruebas diagnósticas en vivo</h3>
-            <span class="badge badge-gray">Diagnóstico</span>
-          </div>
-          <div class="panel-card-body" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-diag-ping" onclick="runDiagnosticTest('ping')">
-              <svg class="icon icon-sm"><use href="#icon-network"></use></svg> Prueba de Conectividad (Ping)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-diag-disk-io" onclick="runDiagnosticTest('disk_io')">
-              <svg class="icon icon-sm"><use href="#icon-hard-drive"></use></svg> Prueba I/O de Disco (/srv/nas)
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-diag-dns" onclick="runDiagnosticTest('dns')">
-              <svg class="icon icon-sm"><use href="#icon-search"></use></svg> Prueba de Resolución DNS
-            </button>
-            <div id="diag-test-result" style="font-size:12.5px; color:var(--text-muted); margin-left:auto;"></div>
           </div>
         </div>
 
@@ -1653,6 +1838,9 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
           <button type="button" class="chip-btn active" id="apps-tab-btn-components" onclick="switchApplicationsTab('components')">
             <svg class="icon icon-sm"><use href="#icon-apps"></use></svg> Servicios Instalados (<span id="apps-count-components">6</span>)
           </button>
+          <button type="button" class="chip-btn" id="apps-tab-btn-packages" onclick="switchApplicationsTab('packages')">
+            <svg class="icon icon-sm"><use href="#icon-server"></use></svg> Programas y Paquetes <span class="badge badge-gray" id="apps-pkg-pending-badge" style="margin-left:4px;">0</span>
+          </button>
           <button type="button" class="chip-btn" id="apps-tab-btn-updates" onclick="switchApplicationsTab('updates')">
             <svg class="icon icon-sm"><use href="#icon-download"></use></svg> Actualización del Sistema
           </button>
@@ -1785,6 +1973,67 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
           </div>
         </div>
 
+        <!-- Panel 4: Programas y Paquetes del Sistema (APT/DPKG) -->
+        <div id="apps-panel-packages" style="display:none;">
+          <div class="panel-card" style="margin-bottom:16px;">
+            <div class="panel-card-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <div>
+                <h3 style="margin:0;"><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-server"></use></svg> Programas y Paquetes Instalados (Debian 13)</h3>
+                <div class="text-muted" style="font-size:12px;">Control manual de paquetes y actualizaciones seguras sin <code>autoremove</code> y preservando la configuración local del NAS.</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-pkg-check" onclick="checkSystemPackages()">
+                  <svg class="icon icon-sm"><use href="#icon-refresh"></use></svg> Comprobar actualizaciones
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-pkg-upgrade-all" onclick="upgradeAllSystemPackages()" disabled>
+                  <svg class="icon icon-sm"><use href="#icon-download"></use></svg> Actualizar todo
+                </button>
+              </div>
+            </div>
+            <div class="panel-card-body">
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:12px;">
+                <div style="padding:10px 12px; border:1px solid var(--border-color); border-radius:var(--radius-sm);">
+                  <div class="text-muted" style="font-size:11.5px;">Programas instalados</div>
+                  <div style="font-size:18px; font-weight:700;" id="pkg-stat-installed">-</div>
+                </div>
+                <div style="padding:10px 12px; border:1px solid var(--border-color); border-radius:var(--radius-sm);">
+                  <div class="text-muted" style="font-size:11.5px;">Actualizaciones disponibles</div>
+                  <div style="font-size:18px; font-weight:700;" id="pkg-stat-upgradable">-</div>
+                </div>
+                <div style="padding:10px 12px; border:1px solid var(--border-color); border-radius:var(--radius-sm);">
+                  <div class="text-muted" style="font-size:11.5px;">Parches de seguridad</div>
+                  <div style="font-size:18px; font-weight:700;" id="pkg-stat-security">-</div>
+                </div>
+              </div>
+              <div id="pkg-status-banner" class="text-muted" style="font-size:12.5px; margin-bottom:12px;">Pulsa «Comprobar actualizaciones» para sincronizar repositorios APT.</div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; align-items:center;">
+                <input type="text" id="pkg-search-input" class="form-control" style="max-width:280px;" placeholder="Buscar programa o paquete..." oninput="renderPackagesTable()">
+                <select id="pkg-filter-mode" class="form-control" style="width:auto;" onchange="renderPackagesTable()">
+                  <option value="featured">Esenciales del NAS y pendientes</option>
+                  <option value="upgradable">Solo con actualización pendiente</option>
+                  <option value="all">Todos los paquetes instalados</option>
+                </select>
+                <span class="text-muted" id="pkg-visible-count" style="font-size:12px; margin-left:auto;"></span>
+              </div>
+              <div class="table-wrap" style="max-height:460px; overflow-y:auto;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Programa / Paquete</th>
+                      <th>Versión instalada</th>
+                      <th>Actualización</th>
+                      <th style="text-align:right;">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pkg-table-body">
+                    <tr><td colspan="4" style="text-align:center;" class="text-muted">Cargando paquetes instalados...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- Panel 3: Hardening & Ciberseguridad Kernel -->
         <div id="apps-panel-security" style="display:none;">
           <div class="card-grid-2">
@@ -1820,6 +2069,54 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
                 </div>
                 <div class="panel-card-body" id="sec-aide-body" style="font-size:12.5px;">
                   <p style="margin-bottom:8px; color:var(--text-secondary);">Consultando estado de AIDE, Fail2Ban y servicios de seguridad...</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Auditoría Integral de Seguridad y FIM -->
+          <div class="panel-card" id="sec-audit-card" style="margin-top:20px;">
+            <div class="panel-card-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <div>
+                <h3 style="margin:0;"><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-shield"></use></svg> Auditoría Integral de Seguridad (Lynis + AIDE + Kernel)</h3>
+                <div class="text-muted" style="font-size:12px;">Ejecución bajo demanda aislada con baja prioridad (sin consumo permanente de RAM).</div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <span class="badge badge-gray" id="sec-audit-running-badge">Listo</span>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-sec-audit-quick" onclick="runSecurityAudit('quick')">Auditoría rápida</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-sec-audit-lynis" onclick="runSecurityAudit('lynis')">Auditar con Lynis</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-sec-audit-aide" onclick="runSecurityAudit('aide')">Verificar AIDE</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-sec-audit-aide-init" onclick="runSecurityAudit('aide_init')">Inicializar BD AIDE</button>
+              </div>
+            </div>
+            <div class="panel-card-body" style="display:flex; flex-direction:column; gap:14px;">
+              <div id="sec-audit-progress-box" class="alert-box alert-box-info" style="display:none;">
+                <span id="sec-audit-progress-text" style="font-size:12.5px;">Ejecutando auditoría en segundo plano...</span>
+              </div>
+              <div id="sec-audit-error-box" class="alert-box alert-box-danger" style="display:none;">
+                <span id="sec-audit-error-text" style="font-size:12.5px;"></span>
+              </div>
+              <div class="card-grid-2">
+                <div style="border:1px solid var(--border-color); border-radius:8px; padding:12px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <strong>Diagnóstico Rápido e Integridad (AIDE)</strong>
+                    <span class="badge badge-gray" id="sec-audit-quick-score">Sin ejecutar</span>
+                  </div>
+                  <div id="sec-audit-quick-list" style="font-size:12px; display:flex; flex-direction:column; gap:6px;">
+                    <span class="text-muted">Pulsa «Auditoría rápida» para evaluar cortafuegos, bitácora, SSH, auditd y permisos. Podrás tocar cualquier elemento (como «Revisar») para ver el motivo.</span>
+                  </div>
+                  <div id="sec-audit-aide-summary" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--border-color); font-size:12px; color:var(--text-secondary);">
+                    Estado AIDE: pendiente de verificación.
+                  </div>
+                </div>
+                <div style="border:1px solid var(--border-color); border-radius:8px; padding:12px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <strong>Índice de seguridad del sistema (Lynis)</strong>
+                    <span class="badge badge-gray" id="sec-audit-lynis-score">Sin ejecutar</span>
+                  </div>
+                  <div id="sec-audit-lynis-body" style="font-size:12px; display:flex; flex-direction:column; gap:6px;">
+                    <span class="text-muted">Pulsa «Auditar con Lynis» para analizar servicios, núcleo Linux, accesos, permisos y red en español.</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2319,6 +2616,222 @@ Escribe 'help' o cualquier comando del sistema para ejecutar.
           <svg class="icon icon-sm" style="color:var(--accent-warning);"><use href="#icon-shield"></use></svg> Congelar nuevo snapshot
         </button>
         <button type="button" class="btn btn-primary" onclick="closeModal('modal-perm-detail')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Configurar Interfaz de Red con Reversión Automática (90s) -->
+  <div class="modal-backdrop modal-static" id="modal-network-interface">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-network"></use></svg> Configurar Interfaz <span id="net-iface-modal-title"></span></h3>
+        <button class="modal-close" onclick="closeModal('modal-network-interface')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-network-interface" onsubmit="submitNetworkInterfaceConfig(event)">
+          <input type="hidden" id="net-iface-name">
+          <div class="form-group">
+            <label for="net-iface-mode">Modo de asignación:</label>
+            <select id="net-iface-mode" onchange="toggleNetIfaceMode()">
+              <option value="static">Estática (IPv4 fija)</option>
+              <option value="dhcp">DHCP automático</option>
+            </select>
+          </div>
+          <div id="field-net-iface-static">
+            <div class="form-group">
+              <label for="net-iface-address">Dirección IPv4 / Prefijo (CIDR):</label>
+              <input type="text" id="net-iface-address" placeholder="10.10.1.222/24">
+            </div>
+            <div class="form-group">
+              <label for="net-iface-gateway">Puerta de enlace (opcional):</label>
+              <input type="text" id="net-iface-gateway" placeholder="10.10.1.1">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="net-iface-mtu">MTU (opcional, 576–9000):</label>
+            <input type="number" id="net-iface-mtu" min="576" max="9000" placeholder="1500">
+          </div>
+          <div class="alert-box alert-box-warning" style="margin-bottom:12px; font-size:12px;">
+            <span><strong>Protección anti-lockout (90 s):</strong> se validará la sintaxis con <code>ifup --no-act</code> y la subred del gateway antes de aplicar. Si no confirmas conectividad en 90 segundos, el sistema revertirá automáticamente al estado anterior.</span>
+          </div>
+          <div class="form-group">
+            <label for="net-iface-confirm">Escribe <code>SI-CAMBIAR-RED</code> para confirmar:</label>
+            <input type="text" id="net-iface-confirm" placeholder="SI-CAMBIAR-RED" autocomplete="off">
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-network-interface')">Cancelar</button>
+        <button type="submit" form="form-network-interface" class="btn btn-primary" id="btn-submit-net-iface">Aplicar (90s de prueba)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Abrir Puerto en Cortafuegos UFW con Comentario -->
+  <div class="modal-backdrop modal-static" id="modal-network-port">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-shield"></use></svg> Abrir Puerto en el Cortafuegos</h3>
+        <button class="modal-close" onclick="closeModal('modal-network-port')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-network-port" onsubmit="submitFirewallPort(event)">
+          <div class="card-grid-2">
+            <div class="form-group">
+              <label for="net-fw-port">Número de puerto (1–65535):</label>
+              <input type="number" id="net-fw-port" min="1" max="65535" placeholder="8088" required>
+            </div>
+            <div class="form-group">
+              <label for="net-fw-proto">Protocolo:</label>
+              <select id="net-fw-proto">
+                <option value="tcp">TCP (más común)</option>
+                <option value="udp">UDP</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="net-fw-comment">¿Para qué sirve este puerto? (obligatorio):</label>
+            <input type="text" id="net-fw-comment" minlength="3" maxlength="64" placeholder="Ej. Agente de respaldo o monitoreo" required>
+            <small class="text-muted" style="font-size:11px;">Este comentario se guarda en UFW para que cualquier administrador sepa por qué está abierto.</small>
+          </div>
+          <div class="alert-box alert-box-info" style="font-size:12px; margin-bottom:0;">
+            <span>Los puertos críticos del servidor (SSH <code>22</code>, Web <code>80/443</code>, Samba <code>445</code>) están protegidos y no pueden bloquearse por error.</span>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-network-port')">Cancelar</button>
+        <button type="submit" form="form-network-port" class="btn btn-primary" id="btn-submit-net-port">Guardar regla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Animada: Prueba de Conectividad (Ping / DNS) -->
+  <div class="modal-backdrop modal-static" id="modal-network-probe">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-network"></use></svg> <span id="net-probe-modal-title">Prueba de conexión</span></h3>
+        <button class="modal-close" onclick="closeModal('modal-network-probe')">&times;</button>
+      </div>
+      <div class="modal-body" style="text-align:center;">
+        <div id="net-probe-anim" class="net-radar-wrap">
+          <div class="net-radar-ring"></div>
+          <div class="net-radar-ring delay"></div>
+          <div class="net-radar-core">
+            <svg class="icon"><use href="#icon-network"></use></svg>
+          </div>
+        </div>
+        <div style="font-size:14px; font-weight:600; margin-bottom:4px;" id="net-probe-modal-target">10.10.1.1</div>
+        <div class="text-muted" style="font-size:12.5px; margin-bottom:14px;" id="net-probe-modal-kind">Comprobando respuesta de red...</div>
+        <div id="net-probe-modal-result" class="alert-box" style="display:none; text-align:left; font-size:13px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btn-net-probe-retry" onclick="retryNetworkProbeModal()">Probar otra vez</button>
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-network-probe')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Modificar Servidores DNS con Prueba en Vivo -->
+  <div class="modal-backdrop modal-static" id="modal-network-dns">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-network"></use></svg> Modificar Servidores DNS</h3>
+        <button class="modal-close" onclick="closeModal('modal-network-dns')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-network-dns" onsubmit="submitNetworkDnsModal(event)">
+          <div class="form-group">
+            <label for="net-modal-dns1">DNS Principal (obligatorio):</label>
+            <input type="text" id="net-modal-dns1" placeholder="Ej. 8.8.8.8 o 10.16.0.23" oninput="onDnsModalInput()" required>
+            <div id="net-dns-live-1" class="text-muted" style="font-size:11.5px; margin-top:4px;"></div>
+          </div>
+          <div class="form-group">
+            <label for="net-modal-dns2">DNS Secundario (opcional):</label>
+            <input type="text" id="net-modal-dns2" placeholder="Ej. 1.1.1.1 o 10.16.0.60" oninput="onDnsModalInput()">
+            <div id="net-dns-live-2" class="text-muted" style="font-size:11.5px; margin-top:4px;"></div>
+          </div>
+          <div class="form-group">
+            <label for="net-modal-dns3">DNS Terciario (opcional):</label>
+            <input type="text" id="net-modal-dns3" placeholder="Opcional" oninput="onDnsModalInput()">
+            <div id="net-dns-live-3" class="text-muted" style="font-size:11.5px; margin-top:4px;"></div>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-network-dns')">Cancelar</button>
+        <button type="submit" form="form-network-dns" class="btn btn-primary" id="btn-submit-net-dns">Guardar DNS</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Modificar Grupo de Trabajo Windows -->
+  <div class="modal-backdrop modal-static" id="modal-network-workgroup">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-server"></use></svg> Modificar Grupo de Trabajo (Workgroup)</h3>
+        <button class="modal-close" onclick="closeModal('modal-network-workgroup')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="form-network-workgroup" onsubmit="submitNetworkWorkgroupModal(event)">
+          <div class="form-group">
+            <label for="net-modal-workgroup">Nombre del Grupo de trabajo (1–15 caracteres):</label>
+            <input type="text" id="net-modal-workgroup" maxlength="15" placeholder="TEAM-JOFRATO" oninput="validateWorkgroupModalInput()" required>
+          </div>
+          <div id="net-wg-modal-status" style="font-size:12px;"></div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('modal-network-workgroup')">Cancelar</button>
+        <button type="submit" form="form-network-workgroup" class="btn btn-primary" id="btn-submit-net-wg">Guardar grupo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Detalle de Equipo / Dispositivo en Red -->
+  <div class="modal-backdrop modal-static" id="modal-net-device-detail">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3><svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-network"></use></svg> <span id="net-device-modal-title">Detalle del equipo</span></h3>
+        <button class="modal-close" onclick="closeModal('modal-net-device-detail')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="net-device-detail-body" style="font-size:13px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" id="btn-net-device-ping" onclick="pingSelectedDeviceFromModal()">Probar alcance (Ping)</button>
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-net-device-detail')">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Explicación de Hallazgo de Seguridad -->
+  <div class="modal-backdrop modal-static" id="modal-sec-finding-detail">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 style="display:flex; align-items:center; gap:8px;">
+          <svg class="icon icon-sm" style="color:var(--accent-primary);"><use href="#icon-shield"></use></svg>
+          <span id="sec-finding-modal-title">Detalle de seguridad</span>
+        </h3>
+        <button class="modal-close" onclick="closeModal('modal-sec-finding-detail')">&times;</button>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px; font-size:13px;">
+        <div><span id="sec-finding-modal-badge" class="badge badge-gray">Estado</span></div>
+        <div>
+          <div style="font-weight:600; margin-bottom:3px;">Qué se encontró</div>
+          <div id="sec-finding-modal-detail" class="text-muted"></div>
+        </div>
+        <div>
+          <div style="font-weight:600; margin-bottom:3px;">Por qué aparece este estado</div>
+          <div id="sec-finding-modal-explanation"></div>
+        </div>
+        <div style="background:var(--bg-body); border:1px solid var(--border-color); border-radius:8px; padding:10px 12px;">
+          <div style="font-weight:600; margin-bottom:3px;">Qué puedes hacer</div>
+          <div id="sec-finding-modal-remediation" class="text-muted"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-sec-finding-detail')">Entendido</button>
       </div>
     </div>
   </div>
