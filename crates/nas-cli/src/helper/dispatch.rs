@@ -4,10 +4,16 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use nas_core::{ApiResponse, NasError, NasResult};
-use nas_engine::helpers::{accounts, backup, samba, share, storage, terminal};
+use nas_engine::helpers::{
+    accounts, backup, network as net_helper, packages as pkg_helper, samba, security_audit, share,
+    storage, terminal,
+};
 use nas_exec::Runner;
 
-use super::{AccountsAction, BackupManageAction, HelperAction, StorageApplyAction, TerminalAction};
+use super::{
+    AccountsAction, BackupManageAction, HelperAction, NetworkManageAction, PackageManageAction,
+    SecurityAuditAction, StorageApplyAction, TerminalAction,
+};
 
 const MAX_HELPER_STDIN_BYTES: usize = 1024 * 1024;
 const MAX_HELPER_PASSWORD_BYTES: usize = 8192;
@@ -57,6 +63,9 @@ fn helper_needs_escape(action: &HelperAction) -> bool {
                 BackupManageAction::Test { proto, .. } if proto == "cifs"
             ) || matches!(action, BackupManageAction::TestCifs { .. })
         }
+        HelperAction::NetworkManage { .. } => true,
+        HelperAction::SecurityAudit { action } => !matches!(action, SecurityAuditAction::Status),
+        HelperAction::PackageManage { action } => !matches!(action, PackageManageAction::Status),
         _ => false,
     }
 }
@@ -642,6 +651,111 @@ pub fn run_helper(action: HelperAction, json: bool) -> NasResult<ExitCode> {
         HelperAction::PurgeRecycle { days } => share::purge_recycle(&runner, days)?,
         HelperAction::BackupDedupMigration => run_backup_dedup_migration_helper(&runner)?,
         HelperAction::FilesDelete => run_files_delete_helper(&runner)?,
+        HelperAction::NetworkManage { action } => {
+            let paths = nas_core::NasPaths::from_env();
+            match action {
+                NetworkManageAction::SetDns { servers } => {
+                    net_helper::set_dns_servers(&paths, &servers)?
+                }
+                NetworkManageAction::SetWorkgroup { workgroup } => {
+                    net_helper::set_workgroup(&runner, &paths, &workgroup)?
+                }
+                NetworkManageAction::ControlDiscovery { service, action } => {
+                    net_helper::control_discovery_service(&runner, &service, &action)?
+                }
+                NetworkManageAction::ApplyInterface {
+                    iface,
+                    mode,
+                    address,
+                    gateway,
+                    mtu,
+                } => {
+                    let pending = net_helper::apply_interface_config(
+                        &runner,
+                        &paths,
+                        net_helper::ApplyInterfaceRequest {
+                            iface: &iface,
+                            mode: &mode,
+                            address: address.as_deref(),
+                            gateway: gateway.as_deref(),
+                            mtu,
+                        },
+                    )?;
+                    serde_json::to_string(&pending).map_err(|e| NasError::Invalid(e.to_string()))?
+                }
+                NetworkManageAction::ConfirmPending => {
+                    net_helper::confirm_pending_network(&runner, &paths)?
+                }
+                NetworkManageAction::RollbackPending => {
+                    net_helper::rollback_pending_network(&runner, &paths)?
+                }
+                NetworkManageAction::FirewallList => {
+                    let st = net_helper::list_firewall_rules(&runner);
+                    serde_json::to_string(&st).map_err(|e| NasError::Invalid(e.to_string()))?
+                }
+                NetworkManageAction::AllowPort {
+                    port,
+                    proto,
+                    comment,
+                } => net_helper::open_firewall_port(&runner, port, &proto, &comment)?,
+                NetworkManageAction::RemovePort { port, proto } => {
+                    net_helper::remove_firewall_port(&runner, port, &proto)?
+                }
+            }
+        }
+        HelperAction::SecurityAudit { action } => {
+            let paths = nas_core::NasPaths::from_env();
+            match action {
+                SecurityAuditAction::Run { mode } => {
+                    let st = security_audit::launch_security_audit(&runner, &paths, &mode)?;
+                    serde_json::to_string(&st).map_err(|e| NasError::Invalid(e.to_string()))?
+                }
+                SecurityAuditAction::Worker { mode } => {
+                    let st = security_audit::execute_security_audit_worker(&runner, &paths, &mode)?;
+                    serde_json::to_string(&st).map_err(|e| NasError::Invalid(e.to_string()))?
+                }
+                SecurityAuditAction::Status => {
+                    let st = security_audit::read_security_audit_state(&runner, &paths);
+                    serde_json::to_string(&st).map_err(|e| NasError::Invalid(e.to_string()))?
+                }
+            }
+        }
+        HelperAction::PackageManage { action } => {
+            let paths = nas_core::NasPaths::from_env();
+            match action {
+                PackageManageAction::Status => {
+                    let st = pkg_helper::collect_packages_overview(&runner, &paths);
+                    serde_json::to_string(&st).map_err(|e| NasError::Invalid(e.to_string()))?
+                }
+                PackageManageAction::Check => {
+                    let st = pkg_helper::launch_package_action(&runner, &paths, "check", None)?;
+                    serde_json::to_string(&st).map_err(|e| NasError::Invalid(e.to_string()))?
+                }
+                PackageManageAction::UpgradeOne { package } => {
+                    let st = pkg_helper::launch_package_action(
+                        &runner,
+                        &paths,
+                        "upgrade_one",
+                        Some(&package),
+                    )?;
+                    serde_json::to_string(&st).map_err(|e| NasError::Invalid(e.to_string()))?
+                }
+                PackageManageAction::UpgradeAll => {
+                    let st =
+                        pkg_helper::launch_package_action(&runner, &paths, "upgrade_all", None)?;
+                    serde_json::to_string(&st).map_err(|e| NasError::Invalid(e.to_string()))?
+                }
+                PackageManageAction::Worker { mode, package } => {
+                    let st = pkg_helper::execute_package_worker(
+                        &runner,
+                        &paths,
+                        &mode,
+                        package.as_deref(),
+                    )?;
+                    serde_json::to_string(&st).map_err(|e| NasError::Invalid(e.to_string()))?
+                }
+            }
+        }
     };
 
     if json {
