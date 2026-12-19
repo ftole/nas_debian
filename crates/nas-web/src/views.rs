@@ -2,8 +2,6 @@
 
 use std::collections::HashMap;
 
-use crate::template::Template;
-
 /// Plantilla completa del panel (port de `layout.php`).
 pub const LAYOUT: &str = include_str!("../templates/layout.html");
 /// Pantalla de acceso (port de `login.php`).
@@ -377,7 +375,11 @@ pub fn shell(context: &Shell<'_>, csrf: &str) -> String {
     token(&mut tokens, "device_type", device_type);
     token(&mut tokens, "count_netlistening", "0");
 
-    Template::new(LAYOUT).render(&flags, &tokens)
+    static COMPILED_LAYOUT: std::sync::OnceLock<crate::template::CompiledTemplate<'static>> =
+        std::sync::OnceLock::new();
+    COMPILED_LAYOUT
+        .get_or_init(|| crate::template::CompiledTemplate::compile(LAYOUT))
+        .render(&flags, &tokens)
 }
 
 /// Renderiza la pantalla de acceso con valores por defecto.
@@ -404,7 +406,11 @@ pub fn login_with_context(hostname: &str, ip: &str, csrf: &str, error: Option<&s
     );
     token(&mut tokens, "error_text", escape(error.unwrap_or("")));
 
-    Template::new(LOGIN).render(&HashMap::new(), &tokens)
+    static COMPILED_LOGIN: std::sync::OnceLock<crate::template::CompiledTemplate<'static>> =
+        std::sync::OnceLock::new();
+    COMPILED_LOGIN
+        .get_or_init(|| crate::template::CompiledTemplate::compile(LOGIN))
+        .render(&HashMap::new(), &tokens)
 }
 
 fn asset_version_stamp() -> String {
@@ -434,6 +440,11 @@ fn asset_version_stamp() -> String {
                 crate::assets::MODULE_SHARES_JS,
                 crate::assets::MODULE_SYSTEM_JS,
                 crate::assets::MODULE_TERMINAL_JS,
+                crate::assets::XLSX_JS,
+                crate::assets::JSZIP_JS,
+                crate::assets::DOCX_JS,
+                crate::assets::UNRAR_JS,
+                crate::assets::UNRAR_WASM,
             ] {
                 h.update(asset);
             }
