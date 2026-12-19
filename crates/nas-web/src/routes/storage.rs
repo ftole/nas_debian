@@ -87,7 +87,7 @@ fn collect_storage_payload(paths: &nas_core::NasPaths) -> Result<serde_json::Val
     let btrfs_pools = nas_engine::storage::btrfs_pools_from_lsblk(&lsblk_devs);
     let fstab_audit = nas_engine::storage::audit_system_fstab(&runner);
     let ups = nas_engine::ups::status(&runner);
-    let disks = nas_engine::storage::disks(&runner).unwrap_or_default();
+    let disks = nas_engine::storage::disks_from_devices(&runner, &lsblk_devs);
     let disks: Vec<serde_json::Value> = disks
         .iter()
         .map(|disk| {
