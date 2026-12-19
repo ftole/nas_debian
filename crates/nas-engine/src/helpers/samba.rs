@@ -1,154 +1,12 @@
 //! Helper para aplicación atómica y validada de configuraciones de Samba.
 
-use std::fs::OpenOptions;
-use std::io::Write;
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use nas_core::{NasError, NasResult};
 use nas_exec::{CommandSpec, Runner};
 
-/// Crea un archivo temporal `O_EXCL` en `dir` con permisos `mode`, escribe `bytes` y
-/// sincroniza a disco (`sync_all`), devolviendo la ruta del temporal creado.
-pub fn create_unique_temp_in_dir(
-    dir: &Path,
-    prefix: &str,
-    bytes: &[u8],
-    mode: u32,
-) -> NasResult<std::path::PathBuf> {
-    let pid = std::process::id();
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-
-    let mut tmp_path = None;
-    let mut file = None;
-    for attempt in 0..32u32 {
-        let candidate = dir.join(format!(".{prefix}.tmp.{pid}.{nanos}.{attempt}"));
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(mode);
-        }
-        match opts.open(&candidate) {
-            Ok(f) => {
-                tmp_path = Some(candidate);
-                file = Some(f);
-                break;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => {
-                return Err(NasError::Denied(format!(
-                    "no se pudo crear temporal atómico en {}: {e}",
-                    dir.display()
-                )));
-            }
-        }
-    }
-
-    let (Some(tmp), Some(mut f)) = (tmp_path, file) else {
-        return Err(NasError::Denied(format!(
-            "no se pudo asignar temporal atómico en {}",
-            dir.display()
-        )));
-    };
-
-    if let Err(e) = f.write_all(bytes).and_then(|()| f.sync_all()) {
-        drop(f);
-        let _ = std::fs::remove_file(&tmp);
-        return Err(NasError::Denied(format!(
-            "error al escribir temporal {}: {e}",
-            tmp.display()
-        )));
-    }
-    drop(f);
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode));
-    }
-
-    Ok(tmp)
-}
-
-/// Escribe `bytes` en un temporal `O_EXCL` en el mismo directorio que `target`, sincroniza
-/// a disco (`sync_all`) y reemplaza `target` mediante `rename` atómico POSIX.
-pub fn atomic_install_bytes(target: &Path, bytes: &[u8], mode: u32) -> NasResult<()> {
-    let parent = target.parent().unwrap_or_else(|| Path::new("/"));
-    let base = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file");
-    let tmp = create_unique_temp_in_dir(parent, base, bytes, mode)?;
-
-    if let Err(e) = std::fs::rename(&tmp, target) {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(NasError::Denied(format!(
-            "error al reemplazar atómicamente {}: {e}",
-            target.display()
-        )));
-    }
-
-    if let Ok(dir) = std::fs::File::open(parent) {
-        let _ = dir.sync_all();
-    }
-    Ok(())
-}
-
-fn create_staged_root_temp(
-    target: &Path,
-    bytes: &[u8],
-    mode: u32,
-) -> NasResult<std::path::PathBuf> {
-    let parent = target.parent().unwrap_or_else(|| Path::new("/"));
-    let base = target
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("file");
-    let pid = std::process::id();
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-
-    for attempt in 0..32u32 {
-        let candidate = parent.join(format!(".{base}.tmp.{pid}.{nanos}.{attempt}"));
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(mode);
-        }
-        match opts.open(&candidate) {
-            Ok(mut f) => {
-                if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) {
-                    let _ = std::fs::remove_file(&candidate);
-                    return Err(NasError::Denied(format!(
-                        "fallo al escribir temporal de {}: {e}",
-                        target.display()
-                    )));
-                }
-                return Ok(candidate);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => {
-                return Err(NasError::Denied(format!(
-                    "no se pudo crear temporal atómico para {}: {e}",
-                    target.display()
-                )));
-            }
-        }
-    }
-    Err(NasError::Denied(format!(
-        "no se pudo reservar nombre temporal único para {}",
-        target.display()
-    )))
-}
+pub use crate::helpers::fs::{atomic_install_bytes, create_unique_temp_in_dir};
 
 /// Aplica de forma atómica una configuración preparada en staging para Samba.
 ///
@@ -190,7 +48,10 @@ pub fn apply_staged_samba(runner: &Runner, staged: &Path) -> NasResult<String> {
         .map_err(|e| NasError::Denied(format!("no se pudo leer {path_str}: {e}")))?;
 
     let current_conf = Path::new("/etc/samba/smb.conf");
-    let root_tmp = create_staged_root_temp(current_conf, &staged_bytes, 0o644)?;
+    let parent = current_conf
+        .parent()
+        .unwrap_or_else(|| Path::new("/etc/samba"));
+    let root_tmp = create_unique_temp_in_dir(parent, "smb.conf", &staged_bytes, 0o644)?;
     let root_tmp_str = root_tmp.to_string_lossy().to_string();
 
     // 1. Validar sintaxis con testparm sobre el temporal propiedad de root (sin TOCTOU)
@@ -269,6 +130,7 @@ pub fn apply_staged_samba(runner: &Runner, staged: &Path) -> NasResult<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[test]
     fn rechaza_rutas_fuera_de_staging() {
