@@ -53,6 +53,33 @@ pub struct Interface {
     pub mtu: Option<u32>,
     /// Velocidad del enlace en Mbps (si el driver la expone).
     pub speed_mbps: Option<u32>,
+    /// Bytes recibidos acumulados.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_bytes: Option<u64>,
+    /// Bytes transmitidos acumulados.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_bytes: Option<u64>,
+    /// Errores de recepción acumulados.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_errors: Option<u64>,
+    /// Errores de transmisión acumulados.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_errors: Option<u64>,
+    /// Paquetes descartados en recepción.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rx_dropped: Option<u64>,
+    /// Paquetes descartados en transmisión.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tx_dropped: Option<u64>,
+    /// Dúplex del enlace físico (`Full` / `Half`), si `ethtool` lo expone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplex: Option<String>,
+    /// Estado de portadora física reportado por `ethtool` o sysfs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_detected: Option<bool>,
+    /// Modo Wake-on-LAN (`g`, `d`, etc.) si `ethtool` lo expone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wol: Option<String>,
 }
 
 /// Ruta por defecto del sistema.
@@ -89,6 +116,15 @@ pub fn parse_interfaces(raw: &str) -> Result<Vec<Interface>, serde_json::Error> 
             mac: link.address.filter(|mac| !mac.is_empty()),
             mtu: link.mtu,
             speed_mbps: None,
+            rx_bytes: None,
+            tx_bytes: None,
+            rx_errors: None,
+            tx_errors: None,
+            rx_dropped: None,
+            tx_dropped: None,
+            duplex: None,
+            link_detected: None,
+            wol: None,
         });
     }
 
