@@ -385,7 +385,7 @@ async fn modulos_js_compuestos_se_sirven_completos() {
     let (app, _dir) = app_with_fixtures(ServerRole::ArquivosBackup, None);
     let cookie = cookie_for(&app).await;
 
-    let cases: [(&str, usize, &[&str]); 5] = [
+    let cases: [(&str, usize, &[&str]); 6] = [
         (
             "/js/modules/storage.js",
             nas_web::assets::MODULE_STORAGE_JS.len(),
@@ -431,6 +431,11 @@ async fn modulos_js_compuestos_se_sirven_completos() {
                 "sanitizeSheetFragment",
             ],
         ),
+        (
+            "/js/modules/misc.js",
+            nas_web::assets::MODULE_MISC_JS.len(),
+            &["loadNetworking", "loadNetworkFirewall", "runNetworkProbe"],
+        ),
     ];
 
     for (uri, expected_len, symbols) in cases {
@@ -446,6 +451,37 @@ async fn modulos_js_compuestos_se_sirven_completos() {
             assert!(body.contains(symbol), "{uri} no contiene {symbol}");
         }
     }
+
+    let bundle = app
+        .clone()
+        .oneshot(get("/js/bundle.js?v=test", &cookie))
+        .await
+        .expect("respuesta bundle.js");
+    assert_eq!(bundle.status(), StatusCode::OK);
+    let cache = bundle
+        .headers()
+        .get(axum::http::header::CACHE_CONTROL)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert!(
+        cache.contains("immutable"),
+        "bundle versionado debe emitir cache immutable, recibido: {cache}"
+    );
+    let bundle_body = body_text(bundle).await;
+    assert_eq!(bundle_body.len(), nas_web::assets::CORE_BUNDLE_JS.len());
+    assert!(bundle_body.contains("renderStorageOverview"));
+
+    let unversioned = app
+        .oneshot(get("/js/bundle.js", &cookie))
+        .await
+        .expect("respuesta bundle.js sin version");
+    assert_eq!(unversioned.status(), StatusCode::OK);
+    let cache_short = unversioned
+        .headers()
+        .get(axum::http::header::CACHE_CONTROL)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    assert_eq!(cache_short, "public, max-age=300");
 }
 
 #[tokio::test]
