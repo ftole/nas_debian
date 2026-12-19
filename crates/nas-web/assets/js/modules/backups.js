@@ -3,6 +3,14 @@
 let _backupRefreshTimer = null;
 let _backupPollFailures = 0;
 let _backupLoadInFlight = false;
+let _backupPendingResumeOnShow = false;
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && _backupPendingResumeOnShow && AppState.activeView === 'backups') {
+    _backupPendingResumeOnShow = false;
+    loadBackups();
+  }
+});
 
 let _backupsData = [];
 let _permanentBackupsData = [];
@@ -149,7 +157,7 @@ async function loadBackups() {
           { title: 'Respaldos permanentes' }
         );
         if (typeof loadPermanentBackups === 'function') loadPermanentBackups();
-        if (typeof pollSystemNotifications === 'function') pollSystemNotifications();
+        if (typeof pollNotifications === 'function') pollNotifications();
       }
       if (m) _prevPermMigrationStates[t.id] = m.state;
     }
@@ -178,13 +186,18 @@ function scheduleBackupRefresh(anyRunning, anyCalculating = false) {
     _backupRefreshTimer = null;
   }
   if ((anyRunning || anyCalculating) && AppState.activeView === 'backups') {
+    if (document.hidden) {
+      _backupPendingResumeOnShow = true;
+      return;
+    }
+    _backupPendingResumeOnShow = false;
     const baseDelay = anyRunning ? 2000 : 4000;
-    const delay = document.hidden
-      ? 10000
-      : Math.min(15000, baseDelay * Math.pow(2, _backupPollFailures));
+    const delay = Math.min(15000, baseDelay * Math.pow(2, _backupPollFailures));
     _backupRefreshTimer = setTimeout(() => {
-      if (AppState.activeView === 'backups') loadBackups();
+      if (AppState.activeView === 'backups' && !document.hidden) loadBackups();
     }, delay);
+  } else {
+    _backupPendingResumeOnShow = false;
   }
 }
 
@@ -508,7 +521,7 @@ async function applyBackupUpdateAndMigrate(payload, candidates, targetUnit, shou
   closeModal('modal-edit-backup');
   loadBackups();
   if (typeof loadPermanentBackups === 'function') loadPermanentBackups();
-  if (typeof pollSystemNotifications === 'function') pollSystemNotifications();
+  if (typeof pollNotifications === 'function') pollNotifications();
 }
 
 async function confirmPermanentMigrationDecision(shouldMigrate) {
