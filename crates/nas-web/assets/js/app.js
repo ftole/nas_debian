@@ -672,7 +672,6 @@ window.stopService = stopService;
 window.reloadService = reloadService;
 window.restartService = restartService;
 window.manageServiceAction = manageServiceAction;
-window.runDiagnosticTest = runDiagnosticTest;
 
 // Aplicaciones y Actualizaciones
 window.loadUpdates = loadUpdates;
@@ -684,6 +683,11 @@ window.startSystemUpdate = startSystemUpdate;
 window.loadApplications = loadApplications;
 window.switchApplicationsTab = switchApplicationsTab;
 window.triggerSystemUpdatesCheck = triggerSystemUpdatesCheck;
+window.loadSystemPackages = loadSystemPackages;
+window.checkSystemPackages = checkSystemPackages;
+window.upgradeSingleSystemPackage = upgradeSingleSystemPackage;
+window.upgradeAllSystemPackages = upgradeAllSystemPackages;
+window.renderPackagesTable = renderPackagesTable;
 window.renderSambaSessionsTable = renderSambaSessionsTable;
 window.openSambaSessionsModal = openSambaSessionsModal;
 window.reloadSambaService = reloadSambaService;
