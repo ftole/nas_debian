@@ -130,6 +130,48 @@ pub async fn is_rate_limited_db(
     }
 }
 
+/// Registra un fallo auditado y devuelve la respuesta HTTP indicada.
+pub async fn fail_audited(
+    state: &AppState,
+    headers: &HeaderMap,
+    user: &str,
+    action: &str,
+    target: &str,
+    detail: &str,
+    resp: Response,
+) -> Response {
+    audit_ip(state, headers, user, action, target, "FAILED", detail).await;
+    resp
+}
+
+/// Verifica límite de frecuencia en SQLite y, si excede, registra `FAILED` + `429`.
+pub async fn enforce_rate_limit(
+    state: &AppState,
+    headers: &HeaderMap,
+    key: String,
+    window_secs: i64,
+    max_hits: i64,
+    audit: (&str, &str, &str),
+    retry_message: &str,
+) -> Option<Response> {
+    if is_rate_limited_db(state, key, window_secs, max_hits).await {
+        Some(
+            fail_audited(
+                state,
+                headers,
+                audit.0,
+                audit.1,
+                audit.2,
+                "rate_limit",
+                rate_limited_response(window_secs.max(1) as u64, retry_message),
+            )
+            .await,
+        )
+    } else {
+        None
+    }
+}
+
 /// Registra auditoría con la IP de origen automáticamente extraída de las cabeceras
 /// sin bloquear el reactor asíncrono.
 pub async fn audit_ip(
