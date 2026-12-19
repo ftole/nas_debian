@@ -1077,3 +1077,239 @@ async fn migracion_permanente_preview_status_notificaciones_y_storage_guards() {
         .expect("units");
     assert_eq!(units_res.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn networking_protege_variables_criticas_y_auditoria_exige_admin() {
+    let dir = temp_dir("net-sec-audit");
+    let mut paths = paths_for(&dir);
+    paths.data_root = dir.join("data");
+    std::fs::create_dir_all(&paths.state_dir).expect("state dir");
+    std::fs::create_dir_all(&paths.data_root).expect("data root");
+
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("admin", &sha256_hex("Secreta123"), "superadmin")
+        .expect("admin");
+    let auth = Auth::with_csrf_secret(db, 3600, false, [0x55u8; 32]);
+    let session = auth
+        .login("admin", "Secreta123", chrono::Utc::now().timestamp())
+        .expect("login")
+        .expect("session");
+    let cookie = format!("nas_session={session}");
+    let csrf = auth.csrf_for_session(&session);
+    let app = router(
+        AppState::new(auth, paths.clone(), ServerRole::ArquivosBackup)
+            .with_backup_dir(dir.join("bin")),
+    );
+
+    let post_csrf = |uri: &str, body: &str| {
+        Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header("cookie", &cookie)
+            .header("x-csrf-token", &csrf)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("post req")
+    };
+
+    // 1. /api/network expone controles protegidos y estructuras nuevas
+    let net_res = app
+        .clone()
+        .oneshot(get("/api/network", &cookie))
+        .await
+        .expect("network");
+    assert_eq!(net_res.status(), StatusCode::OK);
+    let net_json: serde_json::Value =
+        serde_json::from_str(&body_text(net_res).await).expect("json");
+    assert!(net_json["data"]["protected_controls"].is_array());
+    assert!(net_json["data"]["neighbors"].is_array());
+    assert!(net_json["data"]["active_connections"].is_array());
+
+    // 2. No permite detener ni manipular servicios críticos (smbd/sshd/nginx)
+    for svc in ["smbd", "sshd", "nginx"] {
+        let res = app
+            .clone()
+            .oneshot(post_csrf(
+                "/api/network/service",
+                &format!(r#"{{"service":"{svc}","action":"restart"}}"#),
+            ))
+            .await
+            .expect("service guard");
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    }
+
+    // 3. Interfaz bloquea loopback/virtual, falta de confirmación y gateway fuera de subred
+    let lo_res = app
+        .clone()
+        .oneshot(post_csrf(
+            "/api/network/interface",
+            r#"{"iface":"lo","mode":"dhcp","confirm":"SI-CAMBIAR-RED"}"#,
+        ))
+        .await
+        .expect("lo guard");
+    assert_eq!(lo_res.status(), StatusCode::FORBIDDEN);
+
+    let no_conf = app
+        .clone()
+        .oneshot(post_csrf(
+            "/api/network/interface",
+            r#"{"iface":"eno1","mode":"dhcp","confirm":"NO"}"#,
+        ))
+        .await
+        .expect("confirm guard");
+    assert_eq!(no_conf.status(), StatusCode::BAD_REQUEST);
+
+    let bad_gw = app
+        .clone()
+        .oneshot(post_csrf(
+            "/api/network/interface",
+            r#"{"iface":"eno1","mode":"static","address":"10.10.1.222/24","gateway":"192.168.50.1","confirm":"SI-CAMBIAR-RED"}"#,
+        ))
+        .await
+        .expect("gw guard");
+    assert_eq!(bad_gw.status(), StatusCode::BAD_REQUEST);
+
+    // 4. DNS rechaza 0.0.0.0 y probe rechaza inyección
+    let bad_dns = app
+        .clone()
+        .oneshot(post_csrf("/api/network/dns", r#"{"servers":"0.0.0.0"}"#))
+        .await
+        .expect("dns guard");
+    assert_eq!(bad_dns.status(), StatusCode::BAD_REQUEST);
+
+    let bad_probe = app
+        .clone()
+        .oneshot(post_csrf(
+            "/api/network/probe",
+            r#"{"kind":"ping","target":"10.10.1.1; rm -rf /"}"#,
+        ))
+        .await
+        .expect("probe guard");
+    assert_eq!(bad_probe.status(), StatusCode::BAD_REQUEST);
+
+    // 5. /api/security/audit y /api/security/audit/run validan modo y devuelven estado válido
+    let audit_res = app
+        .clone()
+        .oneshot(get("/api/security/audit", &cookie))
+        .await
+        .expect("audit get");
+    assert_eq!(audit_res.status(), StatusCode::OK);
+    let audit_json: serde_json::Value =
+        serde_json::from_str(&body_text(audit_res).await).expect("json");
+    assert!(audit_json["data"]["tools"].is_object());
+
+    let bad_mode = app
+        .clone()
+        .oneshot(post_csrf("/api/security/audit/run", r#"{"mode":"rm"}"#))
+        .await
+        .expect("bad mode");
+    assert_eq!(bad_mode.status(), StatusCode::BAD_REQUEST);
+
+    // 6. Operador sin privilegios recibe 403 en mutaciones de red y auditoría
+    let db = Db::in_memory().expect("db");
+    db.upsert_user("operador_net", &sha256_hex("Secreta123"), "operator")
+        .expect("user");
+    let auth = Auth::new(db, 3600, false);
+    let mut paths = paths_for(&dir);
+    paths.data_root = dir.join("data");
+    let op_app = router(AppState::new(auth, paths, ServerRole::ArquivosBackup));
+    let login = op_app
+        .clone()
+        .oneshot(login_request("operador_net", "Secreta123"))
+        .await
+        .expect("login");
+    let op_cookie = login
+        .headers()
+        .get(SET_COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .expect("cookie")
+        .split(';')
+        .next()
+        .expect("pair")
+        .to_string();
+
+    let op_audit = op_app
+        .clone()
+        .oneshot(get("/api/security/audit", &op_cookie))
+        .await
+        .expect("op audit");
+    assert_eq!(op_audit.status(), StatusCode::FORBIDDEN);
+
+    // 7. Reglas UFW: /api/network/firewall lista, /allow valida comentario/puerto y /delete protege 22/443/445
+    let fw_res = app
+        .clone()
+        .oneshot(get("/api/network/firewall", &cookie))
+        .await
+        .expect("fw list");
+    assert_eq!(fw_res.status(), StatusCode::OK);
+    let fw_json: serde_json::Value = serde_json::from_str(&body_text(fw_res).await).expect("json");
+    assert!(fw_json["data"]["rules"].is_array());
+
+    let bad_fw_comment = app
+        .clone()
+        .oneshot(post_csrf(
+            "/api/network/firewall/allow",
+            r#"{"port":8088,"proto":"tcp","comment":"x"}"#,
+        ))
+        .await
+        .expect("bad fw comment");
+    assert_eq!(bad_fw_comment.status(), StatusCode::BAD_REQUEST);
+
+    for prot_port in [22, 443, 445] {
+        let res = app
+            .clone()
+            .oneshot(post_csrf(
+                "/api/network/firewall/delete",
+                &format!(r#"{{"port":{prot_port},"proto":"tcp"}}"#),
+            ))
+            .await
+            .expect("protected port");
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    }
+
+    // 8. /api/network/dns/check valida formato IPv4 y exige rol admin
+    let bad_dns_chk = app
+        .clone()
+        .oneshot(post_csrf("/api/network/dns/check", r#"{"ip":"no-es-ip"}"#))
+        .await
+        .expect("bad dns check");
+    assert_eq!(bad_dns_chk.status(), StatusCode::BAD_REQUEST);
+
+    // 9. /api/system/packages lista paquetes y /upgrade rechaza nombres inválidos o inyección
+    let pkg_res = app
+        .clone()
+        .oneshot(get("/api/system/packages", &cookie))
+        .await
+        .expect("packages list");
+    assert_eq!(pkg_res.status(), StatusCode::OK);
+    let pkg_json: serde_json::Value =
+        serde_json::from_str(&body_text(pkg_res).await).expect("json");
+    assert!(pkg_json["data"]["packages"].is_array());
+
+    let bad_pkg_name = app
+        .clone()
+        .oneshot(post_csrf(
+            "/api/system/packages/upgrade",
+            r#"{"mode":"one","package":"samba; rm -rf /"}"#,
+        ))
+        .await
+        .expect("bad pkg name");
+    assert_eq!(bad_pkg_name.status(), StatusCode::BAD_REQUEST);
+
+    let bad_pkg_mode = app
+        .clone()
+        .oneshot(post_csrf(
+            "/api/system/packages/upgrade",
+            r#"{"mode":"dist-upgrade","package":""}"#,
+        ))
+        .await
+        .expect("bad pkg mode");
+    assert_eq!(bad_pkg_mode.status(), StatusCode::BAD_REQUEST);
+
+    let op_pkg = op_app
+        .clone()
+        .oneshot(get("/api/system/packages", &op_cookie))
+        .await
+        .expect("op packages");
+    assert_eq!(op_pkg.status(), StatusCode::FORBIDDEN);
+}
