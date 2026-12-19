@@ -457,6 +457,89 @@ fn collect_system_notifications_raw(
         }
     }
 
+    let audit_state = nas_engine::helpers::security_audit::read_security_audit_state(
+        &nas_exec::Runner::new(),
+        paths,
+    );
+    if audit_state.running {
+        let mode = audit_state.active_mode.as_deref().unwrap_or("lynis");
+        let started = audit_state.started_at.unwrap_or(ts);
+        list.push(make_notification(
+            NotificationMeta {
+                id: "security:audit_run".into(),
+                fp_parts: &["security:audit_run", mode, &started.to_string()],
+                severity: "info",
+                view: "applications",
+                admin_only: true,
+                ts: started,
+            },
+            format!("Auditoría de seguridad ({mode}) en curso"),
+            "Ejecución aislada con prioridad baja para no afectar servicios.",
+        ));
+    } else if let Some(err) = &audit_state.last_error {
+        let fin = audit_state.finished_at.unwrap_or(ts);
+        let mode = audit_state.last_mode.as_deref().unwrap_or("audit");
+        list.push(make_notification(
+            NotificationMeta {
+                id: "security:audit_error".into(),
+                fp_parts: &["security:audit_error", mode, &fin.to_string(), err],
+                severity: "danger",
+                view: "applications",
+                admin_only: true,
+                ts: fin,
+            },
+            format!("Error en auditoría de seguridad ({mode})"),
+            err.clone(),
+        ));
+    }
+    if let Some(aide) = &audit_state.aide {
+        if aide.status == "changes" {
+            let fin = aide.checked_at;
+            list.push(make_notification(
+                NotificationMeta {
+                    id: "security:aide_changes".into(),
+                    fp_parts: &[
+                        "security:aide_changes",
+                        &fin.to_string(),
+                        &aide.added.to_string(),
+                        &aide.removed.to_string(),
+                        &aide.changed.to_string(),
+                    ],
+                    severity: "warning",
+                    view: "applications",
+                    admin_only: true,
+                    ts: fin,
+                },
+                "AIDE detectó cambios en archivos del sistema",
+                aide.summary.clone(),
+            ));
+        }
+    }
+    if let Some(lynis) = &audit_state.lynis {
+        if lynis.warnings_count > 0 {
+            let fin = lynis.checked_at;
+            list.push(make_notification(
+                NotificationMeta {
+                    id: "security:lynis_warnings".into(),
+                    fp_parts: &[
+                        "security:lynis_warnings",
+                        &fin.to_string(),
+                        &lynis.warnings_count.to_string(),
+                    ],
+                    severity: "warning",
+                    view: "applications",
+                    admin_only: true,
+                    ts: fin,
+                },
+                format!(
+                    "Lynis detectó {} advertencia(s) de seguridad",
+                    lynis.warnings_count
+                ),
+                lynis.summary.clone(),
+            ));
+        }
+    }
+
     let audit_path = paths.audit_log();
     if audit_path.is_file() {
         let log = nas_audit::AuditLog::new(&audit_path);
