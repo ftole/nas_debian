@@ -1,11 +1,12 @@
 # Exclusiones AIDE para almacenamiento NAS, montajes temporales y entorno de desarrollo.
-# Reglas '!' excluyen recursivamente el subárbol completo (AIDE 0.19+) evitando recorrer datos masivos.
-!/srv/nas
-!/srv/dev
-!/srv/cargo-target
-!/srv/rust
-!/opt/dev
-!/opt/nas_debian/target
-!/mnt/backup_sources
-!/mnt/restore_targets
-!/var/lib/nas
+# En AIDE 0.19+ (Debian 13), las reglas '-<ruta>$' excluyen sin descender al subárbol;
+# '!<ruta>' seguiría recorriendo millones de archivos bajo /srv/nas.
+-/srv/nas$
+-/srv/dev$
+-/srv/cargo-target$
+-/srv/rust$
+-/opt/dev$
+-/opt/nas_debian/target$
+-/mnt/backup_sources$
+-/mnt/restore_targets$
+-/var/lib/nas$
