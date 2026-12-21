@@ -11,7 +11,9 @@ use nas_exec::{CommandSpec, Runner};
 
 mod wsdd2;
 
-pub use wsdd2::{configure_wsdd2, wsdd2_override_content};
+pub use wsdd2::{
+    configure_wsdd2, detect_wsdd2_bin, wsdd2_override_content, wsdd2_override_content_with_opts,
+};
 
 /// Grupos corporativos base creados durante el despliegue.
 pub const BASE_GROUPS: [&str; 4] = ["grp_samba", "grp_web", "grp_superadmin", "grp_backups"];
@@ -204,8 +206,39 @@ mod tests {
     fn wsdd2_override_contiene_parametros() {
         let content = wsdd2_override_content("SRV-NAS", "TEAM-JOFRATO");
         assert!(content.contains("wsdd2"));
-        assert!(content.contains("SRV-NAS"));
-        assert!(content.contains("TEAM-JOFRATO"));
+        assert!(content.contains("-N SRV-NAS -G TEAM-JOFRATO -H SRV-NAS"));
+    }
+
+    #[test]
+    fn wsdd2_override_usa_ruta_binario_y_flag_ipv4_cuando_corresponde() {
+        let ipv4 =
+            wsdd2_override_content_with_opts("/usr/sbin/wsdd2", "SRV-BKP", "TEAM-JOFRATO", true);
+        assert_eq!(
+            ipv4,
+            "[Service]\nExecStart=\nExecStart=/usr/sbin/wsdd2 -4 -N SRV-BKP -G TEAM-JOFRATO -H SRV-BKP\n"
+        );
+
+        let dual =
+            wsdd2_override_content_with_opts("/usr/sbin/wsdd2", "SRV-NAS", "TEAM-JOFRATO", false);
+        assert_eq!(
+            dual,
+            "[Service]\nExecStart=\nExecStart=/usr/sbin/wsdd2 -N SRV-NAS -G TEAM-JOFRATO -H SRV-NAS\n"
+        );
+    }
+
+    #[test]
+    fn wsdd2_detecta_ruta_valida() {
+        let bin = detect_wsdd2_bin();
+        assert!(matches!(bin, "/usr/sbin/wsdd2" | "/usr/bin/wsdd2"));
+    }
+
+    #[test]
+    fn configure_wsdd2_rechaza_parametros_inseguros() {
+        let runner = Runner::new();
+        assert!(configure_wsdd2(&runner, "SRV-NAS\nExecStart=/bin/sh", "TEAM-JOFRATO").is_err());
+        assert!(configure_wsdd2(&runner, "SRV-NAS", "WORK GROUP").is_err());
+        assert!(configure_wsdd2(&runner, "SRV\"NAS", "TEAM-JOFRATO").is_err());
+        assert!(configure_wsdd2(&runner, "", "TEAM-JOFRATO").is_err());
     }
 
     #[test]
