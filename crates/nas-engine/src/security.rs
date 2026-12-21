@@ -504,16 +504,21 @@ pub fn harden(runner: &Runner, options: &HardenOptions) -> NasResult<HardenRepor
     // 4. Cortafuegos de red UFW (con anti-lockout).
     configure_ufw_firewall(runner, options, &mut actions, &mut warnings)?;
 
-    // 4b. Descubrimiento WSDD2 para redes Windows si está instalado y aún sin override.
+    // 4b. Descubrimiento WSDD2 para redes Windows si está instalado y aún sin override o en fallo.
     let wsdd2_installed =
         Path::new("/usr/bin/wsdd2").is_file() || Path::new("/usr/sbin/wsdd2").is_file();
     if wsdd2_installed && Path::new("/etc/samba/smb.conf").is_file() {
         let smb_raw = std::fs::read_to_string("/etc/samba/smb.conf").unwrap_or_default();
         let parsed_smb = crate::parsers::smb::parse_smb_conf(&smb_raw);
+        let default_netbios =
+            match nas_core::ServerRole::from_file(&nas_core::NasPaths::from_env().role_file) {
+                Ok(Some(nas_core::ServerRole::Backup)) => "SRV-BKP",
+                _ => "SRV-NAS",
+            };
         let netbios = parsed_smb
             .netbios_name
             .filter(|v| !v.trim().is_empty())
-            .unwrap_or_else(|| "SRV-NAS".to_string());
+            .unwrap_or_else(|| default_netbios.to_string());
         let workgroup = parsed_smb
             .workgroup
             .filter(|v| !v.trim().is_empty())
@@ -522,7 +527,17 @@ pub fn harden(runner: &Runner, options: &HardenOptions) -> NasResult<HardenRepor
         let current_override =
             std::fs::read_to_string("/etc/systemd/system/wsdd2.service.d/override.conf")
                 .unwrap_or_default();
-        if current_override != expected_override {
+        let wsdd2_enabled = runner
+            .run(
+                &CommandSpec::new("systemctl")
+                    .args(["is-enabled", "wsdd2"])
+                    .timeout(Duration::from_secs(10)),
+            )
+            .map(|out| out.is_success())
+            .unwrap_or(false);
+        let wsdd2_needs_repair = current_override != expected_override
+            || (wsdd2_enabled && !service_is_active(runner, "wsdd2"));
+        if wsdd2_needs_repair {
             match crate::deploy::samba::configure_wsdd2(runner, &netbios, &workgroup) {
                 Ok(_) => actions.push("configuración de wsdd2 sincronizada".into()),
                 Err(err) => warnings.push(format!("no se pudo sincronizar wsdd2: {err}")),
