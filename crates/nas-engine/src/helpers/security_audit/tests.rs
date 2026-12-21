@@ -78,3 +78,41 @@ fn auditoria_rapida_nativa_persiste_estado_en_temp() {
     assert!(state.quick.is_some());
     assert!(state_path(&dir).0.is_file());
 }
+
+#[test]
+fn detalle_error_aide_recupera_log_cuando_stderr_esta_vacio() {
+    const { assert!(AIDE_CMD_TIMEOUT_SECS >= 3600) };
+    assert_eq!(
+        format_aide_error_detail("fallo directo", "stdout", &[]),
+        "fallo directo"
+    );
+    assert_eq!(
+        format_aide_error_detail("  ", "salida stdout", &[]),
+        "salida stdout"
+    );
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("nas-aide-err-test-{nanos}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let _guard = TempDirGuard(dir.clone());
+
+    let log_file = dir.join("aideinit.errors");
+    std::fs::write(
+        &log_file,
+        "linea 1\n\naide: received SIGTERM\nremove database_out: /var/lib/aide/aide.db.new\n",
+    )
+    .unwrap();
+
+    let msg = format_aide_error_detail("", "", &[log_file.as_path()]);
+    assert!(msg.contains("aide: received SIGTERM"));
+    assert!(msg.contains("remove database_out"));
+
+    let missing = dir.join("no-existe.log");
+    assert_eq!(
+        format_aide_error_detail("", "", &[missing.as_path()]),
+        "revisa /var/log/aide/aideinit.errors"
+    );
+}
