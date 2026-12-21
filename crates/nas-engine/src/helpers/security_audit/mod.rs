@@ -22,6 +22,7 @@ const AUDIT_LOCK_PATH: &str = "/var/lock/nas-security-audit.lock";
 const LYNIS_REPORT_FILE: &str = "lynis-report.dat";
 const LYNIS_LOG_FILE: &str = "lynis.log";
 const MAX_FINDINGS: usize = 30;
+const AIDE_CMD_TIMEOUT_SECS: u64 = 3600;
 
 /// Disponibilidad actual de herramientas de seguridad en el host.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -803,6 +804,31 @@ fn run_lynis_worker(runner: &Runner, paths: &NasPaths) -> NasResult<()> {
     save_state(&paths.state_dir, &state)
 }
 
+fn format_aide_error_detail(stderr: &str, stdout: &str, fallback_logs: &[&Path]) -> String {
+    if !stderr.trim().is_empty() {
+        return stderr.trim().to_string();
+    }
+    if !stdout.trim().is_empty() {
+        return stdout.trim().to_string();
+    }
+    for log_path in fallback_logs {
+        if let Ok(raw) = std::fs::read_to_string(log_path) {
+            let tail: Vec<&str> = raw
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .rev()
+                .take(6)
+                .collect();
+            if !tail.is_empty() {
+                let ordered: Vec<&str> = tail.into_iter().rev().collect();
+                return ordered.join(" | ");
+            }
+        }
+    }
+    "revisa /var/log/aide/aideinit.errors".to_string()
+}
+
 fn run_aide_init_worker(runner: &Runner, paths: &NasPaths) -> NasResult<()> {
     let mut bin = find_binary(&["/usr/bin/aide", "/usr/sbin/aide"]);
     if bin.is_none() {
@@ -817,23 +843,26 @@ fn run_aide_init_worker(runner: &Runner, paths: &NasPaths) -> NasResult<()> {
         runner.run(
             &CommandSpec::new("/usr/sbin/aideinit")
                 .args(["-y", "-f"])
-                .timeout(Duration::from_secs(900)),
+                .timeout(Duration::from_secs(AIDE_CMD_TIMEOUT_SECS)),
         )?
     } else {
         runner.run(
             &CommandSpec::new(&aide_bin)
                 .args(["--config=/etc/aide/aide.conf", "--init"])
-                .timeout(Duration::from_secs(900)),
+                .timeout(Duration::from_secs(AIDE_CMD_TIMEOUT_SECS)),
         )?
     };
     if !init_out.is_success() {
+        let detail = format_aide_error_detail(
+            &init_out.stderr,
+            &init_out.stdout,
+            &[
+                Path::new("/var/log/aide/aideinit.errors"),
+                Path::new("/var/log/aide/aideinit.log"),
+            ],
+        );
         return Err(NasError::Denied(format!(
-            "falló inicialización de base AIDE: {}",
-            if init_out.stderr.trim().is_empty() {
-                init_out.stdout.trim()
-            } else {
-                init_out.stderr.trim()
-            }
+            "falló inicialización de base AIDE: {detail}",
         )));
     }
 
@@ -891,7 +920,7 @@ fn run_aide_check_worker(runner: &Runner, paths: &NasPaths) -> NasResult<()> {
     let out = runner.run(
         &CommandSpec::new(&aide_bin)
             .args(["--config=/etc/aide/aide.conf", "--check"])
-            .timeout(Duration::from_secs(900)),
+            .timeout(Duration::from_secs(AIDE_CMD_TIMEOUT_SECS)),
     )?;
     let now = chrono::Utc::now().timestamp();
     let parsed = parse_aide_check_output(&out.stdout, out.code, now);
